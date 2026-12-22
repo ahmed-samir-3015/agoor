@@ -528,18 +528,44 @@
     save(); render();
   }
 
+  // Report-only balances; computeWeek and all saved entries stay unchanged.
+  function reportTotals(week) {
+    var t = week.totals;
+    t.workerGross = week.list.reduce(function (sum, r) { return C.R(sum + r.gross); }, 0);
+    t.workerNet = t.net;
+    t.workerPayable = week.list.reduce(function (sum, r) { return C.R(sum + Math.max(0, r.net)); }, 0);
+    t.wagesGross = C.R(t.workerGross + t.oneoffs);
+    t.wagesPayable = C.R(t.workerPayable + t.oneoffs);
+    t.weekGross = C.R(t.wagesGross + t.factoryItems);
+    t.weekNet = C.R(t.weekGross - t.advances - t.carriedIn);
+  }
+
+  var payrollReportStyle = document.createElement('style');
+  payrollReportStyle.textContent = [
+    '.totals .tbox:nth-child(3){grid-column:1/-1}',
+    '.grand .gline{gap:12px}',
+    '.grand .gline b{white-space:nowrap}',
+    '.tbl tr.total td{font-weight:800;background:#f7f2fc}',
+    '.psum.psum-audit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;break-inside:avoid}',
+    '.psum-audit b{white-space:nowrap}',
+    '.psum-audit .pnet{background:#f7f2fc}'
+  ].join('');
+  document.head.appendChild(payrollReportStyle);
+
   /* ---------- شاشة الحساب ---------- */
   function renderSettle() {
     var ws = C.weekStartOf(S.date);
     freezePastWeek(ws);
     var w = C.computeWeek(DB, ws);
+    reportTotals(w);
     var html = weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
     html += '<div class="topactions"><button class="btn primary wide" data-act="print">طباعة كشف الأسبوع / PDF</button></div>';
 
     html += '<div class="totals">' +
-      '<div class="tbox"><span>إجمالي الأجور</span><b>' + money(w.totals.gross) + '</b></div>' +
-      '<div class="tbox"><span>المصاريف</span><b>' + money(w.totals.advances) + '</b></div>' +
-      '<div class="tbox net"><span>الصافي المستحق</span><b>' + money(w.totals.net) + '</b></div></div>';
+      '<div class="tbox"><span>إجمالي الأجور قبل السلف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
+      '<div class="tbox"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
+      '<div class="tbox"><span>صافي حساب الأسبوع (شامل بنود المصنع)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      '<div class="tbox net"><span>مستحق للعمال (شامل عمال اليوم الواحد)</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>';
 
     /* البلاط */
     var tileRows = w.list.filter(function (r) { return r.tileAmt !== 0; });
@@ -676,31 +702,33 @@
     html += '<section class="card"><header class="cardhead"><h2>كشف كل عامل</h2></header>';
     if (!finalRows.length) html += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
     else {
-      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الإجمالي</th><th>مصاريف</th><th>مرحّل عليه</th><th>الصافي</th></tr></thead><tbody>';
+      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الإجمالي</th><th>سلف</th><th>مرحّل عليه</th><th>الصافي</th></tr></thead><tbody>';
       finalRows.forEach(function (r) {
         html += '<tr><td class="nmcell">' + esc(r.name) + (r.extras ? '<small>فيه بند ' + (r.extras > 0 ? '+' : '−') + fmt(Math.abs(r.extras)) + '</small>' : '') + '</td>' +
           '<td>' + fmt(r.gross) + '</td><td class="adv">' + (r.advances ? fmt(r.advances) : '—') + '</td>' +
           '<td class="adv">' + (r.carriedIn ? fmt(r.carriedIn) : '—') + '</td>' +
           '<td class="netcell">' + fmt(r.net) + (r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
       });
-      html += '</tbody></table>';
+      html += '<tr class="total"><td>إجمالي الكشف</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + fmt(w.totals.advances) + '</td><td>' + fmt(w.totals.carriedIn) + '</td><td>' + fmt(w.totals.workerNet) + '</td></tr></tbody></table>';
     }
     html += '</section>';
 
-    html += '<section class="card grand">' +
+    html += '<section class="card grand">'  +
       '<div class="gline"><span>البلاط</span><b>' + money(w.totals.tile) + '</b></div>' +
       '<div class="gline"><span>الانترلوك</span><b>' + money(w.totals.interlock) + '</b></div>' +
       '<div class="gline"><span>العربية</span><b>' + money(w.totals.truck) + '</b></div>' +
       (w.totals.workerExtras ? '<div class="gline"><span>بنود إضافية على عمال</span><b>' + money(w.totals.workerExtras) + '</b></div>' : '') +
-      (w.totals.crewExtras ? '<div class="gline memo"><span>منها بنود إضافية على أطقم (داخل الانترلوك)</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
+      (w.totals.crewExtras ? '<div class="gline memo"><span>بنود أطقم مسجّلة (الموزّع منها داخل الانترلوك)</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
       (w.totals.oneoffs ? '<div class="gline"><span>عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' : '') +
       (w.totals.factoryItems ? '<div class="gline"><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' : '') +
-      (w.totals.factoryDaily ? '<div class="gline"><span>يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
-      '<div class="gline total"><span>إجمالي الأسبوع</span><b>' + money(w.totals.gross) + '</b></div>' +
-      '<div class="gline"><span>المصاريف المخصومة</span><b>' + money(w.totals.advances) + '</b></div>' +
+      (w.totals.factoryDaily ? '<div class="gline memo"><span>من الانترلوك: يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
+      '<div class="gline total"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
+      '<div class="gline"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       (w.totals.carriedIn ? '<div class="gline"><span>مرحّل من أسابيع سابقة</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
-      (w.totals.carriedOut ? '<div class="gline"><span>هيتحوّل للأسبوع الجاي</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
-      '<div class="gline total net"><span>الصافي المستحق</span><b>' + money(w.totals.net) + '</b></div></section>';
+      '<div class="gline total"><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      (w.totals.carriedOut ? '<div class="gline"><span>عجز مرحّل للأسبوع الجاي، مش خصم من باقي العمال</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
+      '<div class="gline"><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
+      '<div class="gline total net"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></section>';
 
     html += '<div class="actions"><button class="btn wide" data-act="advance-next">＋ سلفة تخصم من الأسبوع الجاي</button>' +
       '<button class="btn primary wide" data-act="print">طباعة / PDF</button></div><div class="spacer"></div>';
@@ -1074,6 +1102,7 @@
     var ws = C.weekStartOf(S.date);
     freezePastWeek(ws);
     var w = C.computeWeek(DB, ws);
+    reportTotals(w);
     var s = DB.settings;
     var rows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
 
@@ -1208,15 +1237,21 @@
       var b6 = rows.map(function (r) {
         return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
       }).join('');
-      h += table('كشف كل عامل', ['الاسم', 'الإجمالي', 'مصاريف', 'مرحّل عليه', 'الصافي', 'مرحّل للأسبوع الجاي'], b6,
-        '<td>الإجمالي</td><td>' + fmt(w.totals.gross) + '</td><td>' + (w.totals.advances ? fmt(w.totals.advances) : '') + '</td><td>' + (w.totals.carriedIn ? fmt(w.totals.carriedIn) : '') + '</td><td class="pb">' + fmt(w.totals.net) + '</td><td>' + (w.totals.carriedOut ? fmt(w.totals.carriedOut) : '') + '</td>');
+      h += table('كشف كل عامل', ['الاسم', 'الإجمالي', 'سلف', 'مرحّل عليه', 'الصافي', 'مرحّل للأسبوع الجاي'], b6,
+        '<td>الإجمالي</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + (w.totals.advances ? fmt(w.totals.advances) : '') + '</td><td>' + (w.totals.carriedIn ? fmt(w.totals.carriedIn) : '') + '</td><td class="pb">' + fmt(w.totals.workerNet) + '</td><td>' + (w.totals.carriedOut ? fmt(w.totals.carriedOut) : '') + '</td>');
     }
 
-    h += '<div class="psum">' +
-      '<div><span>إجمالي الأجور</span><b>' + money(w.totals.gross) + '</b></div>' +
-      '<div><span>المصاريف</span><b>' + money(w.totals.advances) + '</b></div>' +
+    h += '<div class="psum psum-audit">' +
+      '<div><span>أجور عمال الكشف قبل السلف</span><b>' + money(w.totals.workerGross) + '</b></div>' +
+      '<div><span>أجور عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' +
+      '<div><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' +
+      '<div><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
+      '<div><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       (w.totals.carriedIn ? '<div><span>مرحّل من قبل</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
-      '<div class="pnet"><span>الصافي المستحق</span><b>' + money(w.totals.net) + '</b></div></div>' +
+      '<div><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      (w.totals.carriedOut ? '<div><span>عجز مرحّل للأسبوع الجاي</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
+      '<div><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
+      '<div class="pnet"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>' +
       '<div class="psign"><span>توقيع المسؤول: ......................</span><span>التاريخ: ......................</span></div>' +
       '<div class="pfoot">' + esc(s.factoryName) + ' — ' + esc(s.phone1 || '') + ' · ' + esc(s.phone2 || '') + '</div></div>';
     return h;
