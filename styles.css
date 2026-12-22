@@ -357,3 +357,4 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .lbl2{font-weight:800;font-size:14px;margin:6px 0 8px;color:var(--green-dark)}
 .warncard{border:2px solid var(--red);background:#fff5f5}
 .warncard p{font-size:13.5px;line-height:1.7}
+.takhleebadge{display:inline-block;font-size:10.5px;font-weight:800;color:#7a4a00;background:#fdf1d6;border-radius:6px;padding:1px 6px;margin:2px 0 0 4px}
