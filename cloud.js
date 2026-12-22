@@ -57,9 +57,13 @@
     });
   }
 
-  function init() {
+  function init(force) {
     if (!CFG) { state.status = 'unconfigured'; notify(); return Promise.resolve(false); }
     if (app) return Promise.resolve(!!state.user);
+    /* مش بنحمّل مكتبات فايربيز غير لو الجهاز دخل قبل كده أو المستخدم دوس دخول،
+       عشان التطبيق يفضل شغال أوفلاين من غير أي اعتماد على النت */
+    var m = meta();
+    if (!force && !m.everSignedIn) { state.status = 'signedout'; notify(); return Promise.resolve(false); }
     return loadScript(SDK + 'firebase-app-compat.js')
       .then(function () { return loadScript(SDK + 'firebase-auth-compat.js'); })
       .then(function () { return loadScript(SDK + 'firebase-firestore-compat.js'); })
@@ -88,10 +92,11 @@
   }
 
   function signIn(code) {
-    return init().then(function () {
+    return init(true).then(function () {
       if (!auth) throw new Error('السحابة مش متظبطة');
       return auth.signInWithEmailAndPassword(CFG.loginEmail, code);
     }).then(function () {
+      setMeta({ everSignedIn: true });
       state.status = 'signed'; state.lastError = null; notify();
       return true;
     }).catch(function (e) {
