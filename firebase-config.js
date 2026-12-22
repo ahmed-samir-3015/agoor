@@ -1,15 +1,11 @@
-/* إعدادات Firebase — بتتظبط مرة واحدة بس.
-   لو القيمة null يبقى التطبيق شغال محلي بس، ومفيش سحابة.
-   لما تبقى موجودة، البيانات بتتزامن مع Firestore على حساب صاحب المشروع. */
-window.AGOOR_FIREBASE = null;
-/*
+/* إعدادات Firebase — مشروع amaliyat (نفس مشروع تطبيق العمليات)،
+   والحساب مخصص لتطبيق الأجور لوحده، والقواعد مسموحة له على مسار factories بس. */
 window.AGOOR_FIREBASE = {
-  apiKey: "...",
-  authDomain: "agoor-payroll.firebaseapp.com",
-  projectId: "agoor-payroll",
-  storageBucket: "agoor-payroll.appspot.com",
-  messagingSenderId: "...",
-  appId: "...",
-  loginEmail: "agoor@agoor-payroll.firebaseapp.com"
+  apiKey: "AIzaSyC3jrdF4Rqa1yEXPz8A8PE9AD9Hb09Q6lw",
+  authDomain: "amaliyat.firebaseapp.com",
+  projectId: "amaliyat",
+  storageBucket: "amaliyat.appspot.com",
+  messagingSenderId: "74520133571",
+  appId: "1:74520133571:web:502bc85f925ce261348776",
+  loginEmail: "agoor-payroll@amaliyat.invalid"
 };
-*/
