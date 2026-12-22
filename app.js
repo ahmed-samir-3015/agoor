@@ -1120,7 +1120,7 @@
         c.outsideLines.forEach(function (x) {
           b2 += '<tr><td class="pname">' + esc(x.name) + '</td><td>من بره الطقم</td><td>' + C.dayName(x.date) + '</td><td></td><td class="pb">' + fmt(x.amount) + '</td></tr>';
         });
-        b2 += '<tr class="pcalc"><td class="pname">= الباقي بعد اليوميات واللي من بره</td><td></td><td></td><td></td><td class="pb">' + fmt(c.remainder) + '</td></tr>';
+        b2 += '<tr class="pcalc"><td class="pname" colspan="4">= الباقي بعد الخصومات</td><td class="pb">' + fmt(c.remainder) + '</td></tr>';
         if (c.split === 'owner') {
           b2 += '<tr class="powner"><td class="pname">' + esc(c.ownerName) + '</td><td>مسؤول الطقم — بياخد الباقي</td><td></td><td></td><td class="pb">' + fmt(c.ownerTake) + '</td></tr>';
         }
@@ -1131,12 +1131,12 @@
             (m.present ? fmt(C.R(m.share + (rex ? rex.crewExtras : 0))) : '') + '</td></tr>';
         });
         if (c.coveredLines.length) {
-          b2 += '<tr class="pextra"><td class="pname">' + c.coveredLines.map(function (m) { return esc(m.name); }).join(' · ') + '</td><td>بيتقاضوا من المسؤول</td><td></td><td></td><td class="pb"></td></tr>';
+          b2 += '<tr class="pextra"><td class="pname">' + c.coveredLines.map(function (m) { return esc(m.name); }).join(' · ') + '</td><td colspan="4">بيتقاضوا من المسؤول</td></tr>';
         }
         c.extraLines.forEach(function (x) {
-          b2 += '<tr class="pextra"><td class="pname">' + esc(x.label) + '</td><td>بند على الطقم' +
-            (x.shares && x.shares.length ? ' — ' + x.shares.map(function (sh) { return esc(sh.name) + ' ' + fmt(sh.amount); }).join(' · ') : '') +
-            '</td><td></td><td></td><td class="pb">' + (Number(x.amount) < 0 ? '−' : '') + fmt(Math.abs(Number(x.amount))) + '</td></tr>';
+          var dist = (x.shares && x.shares.length) ? x.shares.map(function (sh) { return esc(sh.name) + ' ' + fmt(sh.amount); }).join(' · ') : '';
+          b2 += '<tr class="pextra"><td class="pname">' + esc(x.label) + '</td><td colspan="3">بند على الطقم' +
+            (dist ? ' — ' + dist : '') + '</td><td class="pb">' + (Number(x.amount) < 0 ? '−' : '') + fmt(Math.abs(Number(x.amount))) + '</td></tr>';
         });
       });
       h += table('مصنع الانترلوك', ['الاسم', 'الحساب', 'الأيام', 'السعر', 'الإجمالي'], b2,
@@ -1144,16 +1144,19 @@
     }
 
     if (w.lines.truck.length) {
+      /* كل راجل في سطر واحد: اليوميات والنقلات مع بعض */
       var aggt = {};
       w.lines.truck.forEach(function (l) {
-        var k = l.workerId + '|' + l.kind;
-        if (!aggt[k]) aggt[k] = { name: l.name, kind: l.kind, amount: 0, n: 0 };
-        aggt[k].amount = C.R(aggt[k].amount + l.amount);
-        aggt[k].n++;
+        if (!aggt[l.workerId]) aggt[l.workerId] = { name: l.name, days: 0, trips: 0, amount: 0 };
+        aggt[l.workerId].amount = C.R(aggt[l.workerId].amount + l.amount);
+        if (l.kind === 'trip') aggt[l.workerId].trips++; else aggt[l.workerId].days++;
       });
       var b3 = Object.keys(aggt).map(function (k) {
         var x = aggt[k];
-        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + (x.kind === 'trip' ? x.n + ' نقلة' : x.n + ' يومية') + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
+        var bits = [];
+        if (x.days) bits.push(x.days + ' يومية');
+        if (x.trips) bits.push(x.trips + ' نقلة');
+        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + bits.join(' + ') + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
       }).join('');
       h += table('العربية', ['الاسم', 'الحساب', 'الإجمالي'], b3, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.truck) + '</td>');
     }
