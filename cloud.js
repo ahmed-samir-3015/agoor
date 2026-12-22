@@ -91,12 +91,13 @@
       });
   }
 
-  function signIn(code) {
+  function signIn(email, code) {
     return init(true).then(function () {
       if (!auth) throw new Error('السحابة مش متظبطة');
-      return auth.signInWithEmailAndPassword(CFG.loginEmail, code);
+      if (!email || !code) throw new Error('اكتب الإيميل والكود');
+      return auth.signInWithEmailAndPassword(String(email).trim(), code);
     }).then(function () {
-      setMeta({ everSignedIn: true });
+      setMeta({ everSignedIn: true, email: String(email).trim() });
       state.status = 'signed'; state.lastError = null; notify();
       return true;
     }).catch(function (e) {
@@ -126,7 +127,7 @@
     return init().then(function () {
       var u = auth && auth.currentUser;
       if (!u) throw new Error('لازم تدخل الأول');
-      var cred = g.firebase.auth.EmailAuthProvider.credential(CFG.loginEmail, currentCode);
+      var cred = g.firebase.auth.EmailAuthProvider.credential(u.email, currentCode);
       return u.reauthenticateWithCredential(cred).then(function () { return u.updatePassword(newCode); });
     }).then(function () { return true; })
       .catch(function (e) { state.lastError = friendly(e); notify(); throw new Error(friendly(e)); });
