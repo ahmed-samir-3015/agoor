@@ -596,7 +596,10 @@
             html += '<tr' + (m.present ? '' : ' class="absent"') + '><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + m.id + '">' + esc(m.name) + '</button>' +
               '<small>' + (m.hasShare ? (m.shareType === 'amount' ? 'مبلغ ثابت' : fmt(m.shareValue) + '٪') : (c.split === 'equal' ? 'بالتساوي' : 'بدون شير')) + '</small></td>' +
               '<td class="netcell">' + (m.present ? fmt(m.share) : '—') + '</td><td>' + m.days + '</td>' +
-              '<td class="netcell">' + fmt(r ? r.net : 0) + (r && r.crewExtras ? '<small class="xshare">+ بند ' + fmt(r.crewExtras) + '</small>' : '') + (r && r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
+              '<td class="netcell">' + fmt(r ? r.net : 0) +
+                (r && r.interDaily ? '<small class="xshare">يوميات ' + fmt(r.interDaily) + '</small>' : '') +
+                (r && r.crewExtras ? '<small class="xshare">بند ' + fmt(r.crewExtras) + '</small>' : '') +
+                (r && r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
           });
           html += '</tbody></table>';
         }
@@ -689,7 +692,7 @@
       '<div class="gline"><span>الانترلوك</span><b>' + money(w.totals.interlock) + '</b></div>' +
       '<div class="gline"><span>العربية</span><b>' + money(w.totals.truck) + '</b></div>' +
       (w.totals.workerExtras ? '<div class="gline"><span>بنود إضافية على عمال</span><b>' + money(w.totals.workerExtras) + '</b></div>' : '') +
-      (w.totals.crewExtras ? '<div class="gline"><span>بنود إضافية على أطقم</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
+      (w.totals.crewExtras ? '<div class="gline memo"><span>منها بنود إضافية على أطقم (داخل الانترلوك)</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
       (w.totals.oneoffs ? '<div class="gline"><span>عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' : '') +
       (w.totals.factoryItems ? '<div class="gline"><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' : '') +
       (w.totals.factoryDaily ? '<div class="gline"><span>يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
@@ -1126,9 +1129,18 @@
         }
         c.shareLines.forEach(function (m) {
           var rex = w.rows[m.id];
-          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + (m.hasShare ? (m.shareType === 'amount' ? 'نصيب ثابت' : 'نصيب ' + fmt(m.shareValue) + '٪') : 'بالتساوي') +
-            (rex && rex.crewExtras ? ' + بند ' + fmt(rex.crewExtras) : '') + '</td><td>' + m.days + ' يوم</td><td></td><td class="pb">' +
-            (m.present ? fmt(C.R(m.share + (rex ? rex.crewExtras : 0))) : '') + '</td></tr>';
+          var mDaily = (c.dailyLines || []).filter(function (l) { return l.id === m.id; })
+            .reduce(function (a, l) { return C.R(a + l.amount); }, 0);
+          var mExtra = 0;
+          (c.extraLines || []).forEach(function (x) {
+            (x.shares || []).forEach(function (sh) { if (sh.id === m.id) mExtra = C.R(mExtra + sh.amount); });
+          });
+          var bits = [];
+          if (m.present) bits.push((m.hasShare ? (m.shareType === 'amount' ? 'نصيب ثابت' : 'نصيب ' + fmt(m.shareValue) + '٪') : 'بالتساوي') + ' ' + fmt(m.share));
+          if (mDaily) bits.push('يوميات ' + fmt(mDaily));
+          if (mExtra) bits.push('بند ' + fmt(mExtra));
+          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + bits.join(' + ') + '</td><td>' + m.days + ' يوم</td><td></td><td class="pb">' +
+            (m.present || mDaily || mExtra ? fmt(C.R((m.present ? m.share : 0) + mDaily + mExtra)) : '') + '</td></tr>';
         });
         if (c.coveredLines.length) {
           b2 += '<tr class="pextra"><td class="pname">' + c.coveredLines.map(function (m) { return esc(m.name); }).join(' · ') + '</td><td colspan="4">بيتقاضوا من المسؤول</td></tr>';
