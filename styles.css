@@ -246,3 +246,7 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .onboard li{margin-bottom:4px}
 .obbtns{display:flex;gap:8px}
 .obbtns .btn{margin:0;flex:1}
+
+/* نصيب العضو */
+.linkbtn{background:none;padding:0;font:inherit;color:var(--ink);font-weight:700;text-align:right;text-decoration:underline dotted #b9c3bf;text-underline-offset:3px}
+.sharehint .ok{color:var(--green-dark)}
