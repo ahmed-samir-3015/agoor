@@ -370,3 +370,4 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .prodrow .pname2{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 .prodrow input[type=number]{width:84px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 .pprod td{background:#fbf8fe}
+.gline.memo{opacity:.75;font-size:12px}
