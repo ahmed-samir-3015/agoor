@@ -56,7 +56,16 @@
       tile[r] = rateAt(db, 'tile.' + r, weekStart, Number((s.tileRates || {})[r] || 0));
     });
     var crews = {};
-    (s.crews || []).forEach(function (c) { crews[c.id] = rateAt(db, 'crew.' + c.id, weekStart, Number(c.rate || 0)); });
+    (s.crews || []).forEach(function (c) {
+      var map = {};
+      var prods = c.products || [];
+      if (!prods.length) prods = [{ id: 'p1', name: 'إنترلوك', rate: Number(c.rate || 0) }];
+      prods.forEach(function (pr) {
+        map[pr.id] = rateAt(db, 'product.' + c.id + '.' + pr.id, weekStart,
+          rateAt(db, 'crew.' + c.id, weekStart, Number(pr.rate || 0)));
+      });
+      crews[c.id] = map;
+    });
     var truck = {
       driver: rateAt(db, 'truck.driver', weekStart, Number(((s.truck || {}).driver) || 0)),
       worker: rateAt(db, 'truck.worker', weekStart, Number(((s.truck || {}).worker) || 0)),
@@ -196,7 +205,11 @@
     /* أطقم الانترلوك: إجمالي الطقم ← يوميات ← عمال من بره ← الباقي للمسؤول أو للشير */
     var crews = {};
     (settings.crews || []).forEach(function (c) {
-      crews[c.id] = { id: c.id, name: c.name, rate: Number((rates.crews || {})[c.id] || 0),
+      var prods = (c.products && c.products.length) ? c.products : [{ id: 'p1', name: 'إنترلوك', rate: Number(c.rate || 0) }];
+      var prLines = prods.map(function (pr) {
+        return { id: pr.id, name: pr.name, rate: Number(((rates.crews || {})[c.id] || {})[pr.id] || 0), metres: 0, amount: 0 };
+      });
+      crews[c.id] = { id: c.id, name: c.name, rate: prLines.length ? prLines[0].rate : 0, products: prLines,
         ownerId: c.ownerId || null, ownerName: '', metres: 0, total: 0,
         members: [], shareLines: [], dailyLines: [], coveredLines: [], outsideLines: [],
         dailyWages: 0, outsideWages: 0, remainder: 0, assigned: 0, ownerTake: 0, diff: 0,
@@ -207,11 +220,30 @@
       if (!d || !d.crewMetres) return;
       Object.keys(d.crewMetres).forEach(function (cid) {
         if (!crews[cid]) return;
-        var m = Number(d.crewMetres[cid] || 0);
-        if (isFinite(m)) crews[cid].metres = R(crews[cid].metres + m);
+        var val = d.crewMetres[cid];
+        if (val && typeof val === 'object') {
+          Object.keys(val).forEach(function (pid) {
+            var line = (crews[cid].products || []).filter(function (x) { return x.id === pid; })[0];
+            if (!line) return;
+            var mm = Number(val[pid] || 0);
+            if (isFinite(mm)) { line.metres = R(line.metres + mm); crews[cid].metres = R(crews[cid].metres + mm); }
+          });
+        } else {
+          /* بيانات قديمة: رقم واحد = أول منتج */
+          var first = (crews[cid].products || [])[0];
+          var m0 = Number(val || 0);
+          if (first && isFinite(m0)) { first.metres = R(first.metres + m0); crews[cid].metres = R(crews[cid].metres + m0); }
+        }
       });
     });
-    Object.keys(crews).forEach(function (cid) { crews[cid].total = R(crews[cid].metres * crews[cid].rate); });
+    Object.keys(crews).forEach(function (cid) {
+      var c = crews[cid];
+      c.total = 0;
+      (c.products || []).forEach(function (pr) {
+        pr.amount = R(pr.metres * pr.rate);
+        c.total = R(c.total + pr.amount);
+      });
+    });
 
     var ov = (db.overrides && db.overrides[weekStart]) || {};
     var frozen = (db.frozen && db.frozen[weekStart]) || {};
