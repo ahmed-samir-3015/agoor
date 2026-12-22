@@ -1,9 +1,9 @@
-const CACHE = 'agoor-v9';
+const CACHE = 'agoor-v10';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './calc.js',
+  './cloud.js','./firebase-config.js','./calc.js',
   './app.js',
   './manifest.webmanifest',
   './icon-192.png',
