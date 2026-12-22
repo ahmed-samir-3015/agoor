@@ -1,4 +1,4 @@
-/* حسابات الأجور — دوال نقية تعمل في المتصفح وفي الاختبار */
+/* حسابات الأجور — النسخة ٢: العامل بيشتغل في أكتر من مكان في الأسبوع */
 (function (g) {
   'use strict';
 
@@ -15,14 +15,13 @@
   /* السبت بداية الأسبوع، والجمعة راحة */
   function weekStartOf(dateStr) {
     var d = parseYmd(dateStr);
-    var dow = d.getDay();            // 6 = السبت
-    var back = (dow + 1) % 7;        // السبت 0، الأحد 1 ... الجمعة 6
+    var back = (d.getDay() + 1) % 7;   /* السبت 0 ... الجمعة 6 */
     d.setDate(d.getDate() - back);
     return ymd(d);
   }
   function workDays(startStr) {
     var out = [], i;
-    for (i = 0; i < 6; i++) out.push(addDays(startStr, i));   // السبت .. الخميس
+    for (i = 0; i < 6; i++) out.push(addDays(startStr, i));
     return out;
   }
   function dayName(dateStr) { return DAY_NAMES[parseYmd(dateStr).getDay()]; }
@@ -35,24 +34,64 @@
     return shortDate(startStr) + ' — ' + shortDate(end) + ' ' + parseYmd(end).getFullYear();
   }
 
-  function rateFor(w, settings) {
-    if (w.rate !== null && w.rate !== undefined && w.rate !== '') return Number(w.rate);
-    if (w.section === 'tile') return Number((settings.tileRates || {})[w.role] || 0);
-    if (w.section === 'truck') return Number((settings.truck || {})[w.role] || 0);
-    return 0;
+  /* ---------- الأسعار: كل سعر ليه تاريخ سريان ---------- */
+  var TILE_ROLE_IDS = ['bresta', 'makana', 'ardiya', 'gali', 'taneem'];
+
+  /* قيمة سعر في أسبوع معيّن: آخر تعديل ساري قبل الأسبوع ده */
+  function rateAt(db, key, weekStart, fallback) {
+    var h = (db.rateHistory || {})[key];
+    if (!h || !h.length) return fallback;
+    var best = null;
+    h.forEach(function (e) {
+      if (String(e.from) <= String(weekStart) && (!best || String(e.from) > String(best.from))) best = e;
+    });
+    if (!best) h.forEach(function (e) { if (!best || String(e.from) < String(best.from)) best = e; });
+    return best ? Number(best.value) : fallback;
   }
 
-  /* الأمتار المحسوبة للعامل في يوم معيّن: فرد الأرضية بياخد أمتار الصانع اللي بيخدمه */
-  function metresFor(day, w) {
-    if (!day) return 0;
-    var map = day.tileMetres || {};
-    if (w.servesId) {
-      if (!day.present || day.present.indexOf(w.servesId) === -1) return 0;
-      var m = map[w.servesId];
-      if (m !== null && m !== undefined && m !== '') return Number(m);
+  function defaultRates(db, weekStart) {
+    var s = db.settings || {};
+    var tile = {};
+    TILE_ROLE_IDS.forEach(function (r) {
+      tile[r] = rateAt(db, 'tile.' + r, weekStart, Number((s.tileRates || {})[r] || 0));
+    });
+    var crews = {};
+    (s.crews || []).forEach(function (c) { crews[c.id] = rateAt(db, 'crew.' + c.id, weekStart, Number(c.rate || 0)); });
+    var truck = {
+      driver: rateAt(db, 'truck.driver', weekStart, Number(((s.truck || {}).driver) || 0)),
+      worker: rateAt(db, 'truck.worker', weekStart, Number(((s.truck || {}).worker) || 0)),
+      trip: rateAt(db, 'truck.trip', weekStart, Number(((s.truck || {}).trip) || 0))
+    };
+    return { tile: tile, crews: crews, truck: truck };
+  }
+
+  /* سعر اليوم للعامل: سعره الخاص لو حاطه، وإلا سعر الدور/القسم الساري في الأسبوع */
+  function rateFor(w, rates, role, weekStart) {
+    var own = (w.rate !== null && w.rate !== undefined && w.rate !== '') ? Number(w.rate) : null;
+    var ownOk = own !== null && (!weekStart || !w.rateFrom || String(weekStart) >= String(w.rateFrom));
+    var R2 = rates || { tile: {}, crews: {}, truck: {} };
+    if (role && (R2.tile || {})[role] !== undefined) {
+      if (ownOk && (w.defRole === role || !w.defRole)) return own;
+      return Number((R2.tile || {})[role] || 0);
     }
-    var own = map[w.id];
-    return (own !== null && own !== undefined && own !== '') ? Number(own) : 0;
+    if (role === 'driver') return ownOk ? own : Number((R2.truck || {}).driver || 0);
+    if (role === 'worker') return ownOk ? own : Number((R2.truck || {}).worker || 0);
+    return ownOk ? own : 0;
+  }
+
+  /* الأمتار المحسوبة للعامل في يوم: فرد الأرضية بياخد أمتار الصانع اللي بيخدمه */
+  function metresOf(entry, w, dayData, allWorkers) {
+    if (!entry) return 0;
+    var own = (entry.metres === null || entry.metres === undefined || entry.metres === '') ? 0 : Number(entry.metres);
+    if (w && w.servesId && dayData && dayData.entries) {
+      var boss = dayData.entries[w.servesId];
+      if (boss && boss.place === 'tile') {
+        var bm = (boss.metres === null || boss.metres === undefined || boss.metres === '') ? 0 : Number(boss.metres);
+        return bm;
+      }
+      return own;
+    }
+    return own;
   }
 
   function weekOfAdvance(a) { return a.week || weekStartOf(a.date); }
@@ -64,7 +103,7 @@
     return list[0] || null;
   }
 
-  /* رصيد مرحّل: كل أسبوع يتحسب لوحده، وأي عجز في أسبوع يترحّل لللي بعده */
+  /* رصيد مرحّل: أي عجز في أسبوع يترحّل للّي بعده */
   function carryTable(db, weekStart) {
     var out = {};
     var start = earliestWeek(db);
@@ -88,97 +127,101 @@
     var days = workDays(weekStart);
     var carries = (!opts || !opts.noCarry) ? carryTable(db, weekStart) : {};
     var settings = db.settings || {};
+    var rates = (opts && opts.rates) || defaultRates(db, weekStart);
     var rows = {};
-    var bySection = { tile: [], interlock: [], truck: [] };
+    var lines = { tile: [], interlock: [], truck: [] };
 
     (db.workers || []).forEach(function (w) {
       rows[w.id] = {
-        id: w.id, name: w.name, section: w.section, role: w.role, crewId: w.crewId || null,
-        payType: w.payType || 'metre', active: w.active !== false,
-        rate: rateFor(w, settings), days: 0, metres: 0, gross: 0, share: 0,
-        daily: 0, tripPay: 0, trips: 0, advances: 0, carriedIn: 0, carriedOut: 0, net: 0
+        id: w.id, name: w.name, active: w.active !== false,
+        days: 0, tileDays: 0, tileMetres: 0, tileAmt: 0,
+        interDays: 0, interCrews: [], interShare: 0, interDaily: 0,
+        truckDays: 0, trips: 0, truckAmt: 0,
+        extras: 0, gross: 0, advances: 0, carriedIn: 0, carriedOut: 0, net: 0
       };
-      if (bySection[w.section]) bySection[w.section].push(w.id);
     });
 
-    var presentIn = function (day, id) { return !!(day && day.present && day.present.indexOf(id) !== -1); };
-
     days.forEach(function (dateStr) {
-      var day = db.days && db.days[dateStr];
-      if (!day) return;
+      var d = db.days && db.days[dateStr];
+      if (!d) return;
 
-      (db.workers || []).forEach(function (w) {
-        var row = rows[w.id];
-        if (!row) return;
-        if (w.section === 'truck' && (w.payType || 'daily') === 'trip') {
-          var gotT = 0, tripsT = 0;
-          (day.trips || []).forEach(function (tr) {
-            var ids = tr.workerIds || [];
-            if (ids.indexOf(w.id) === -1 || !ids.length) return;
-            gotT += Number(tr.amount || 0) / ids.length;
-            tripsT += 1;
-          });
-          row.tripPay = R((row.tripPay || 0) + gotT);
-          row.trips = (row.trips || 0) + tripsT;
-          row.gross += gotT;
-          if (tripsT) row.days++;
-          return;
+      Object.keys(d.entries || {}).forEach(function (wid) {
+        var e = d.entries[wid], row = rows[wid];
+        if (!row || !e) return;
+        var w = (db.workers || []).filter(function (x) { return x.id === wid; })[0];
+        if (!w) return;
+        if (e.place === 'tile') {
+          var role = e.role || w.defRole || 'gali';
+          var m = metresOf(e, w, d);
+          var rate = rateFor(w, rates, role, weekStart);
+          row.tileDays++; row.days++;
+          row.tileMetres = R(row.tileMetres + m);
+          row.tileAmt = R(row.tileAmt + m * rate);
+          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: m, rate: rate, amount: R(m * rate) });
+        } else if (e.place === 'interlock') {
+          var cid = e.crewId || w.crewId || null;
+          row.interDays++; row.days++;
+          if (cid && row.interCrews.indexOf(cid) === -1) row.interCrews.push(cid);
+          if ((w.payType || 'share') === 'daily') {
+            var dr = rateFor(w, rates, 'worker', weekStart);
+            row.interDaily = R(row.interDaily + dr);
+            lines.interlock.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', crewId: cid, rate: dr, amount: dr });
+          }
+        } else if (e.place === 'truck') {
+          if ((w.payType || 'daily') === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
+          var tdr = rateFor(w, rates, 'driver', weekStart);
+          row.truckDays++; row.days++;
+          row.truckAmt = R(row.truckAmt + tdr);
+          lines.truck.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', rate: tdr, days: 1, amount: tdr });
         }
-        if (!presentIn(day, w.id)) return;
-        row.days++;
+      });
 
-        if (w.section === 'tile') {
-          var m = metresFor(day, w);
-          row.metres += m;
-          row.gross += m * rateFor(w, settings);
-        } else if (w.section === 'truck') {
-          row.daily += rateFor(w, settings);
-          row.gross += rateFor(w, settings);
-        } else if (w.section === 'interlock' && (w.payType || 'share') === 'daily') {
-          row.daily += rateFor(w, settings);
-          row.gross += rateFor(w, settings);
-        }
+      (d.trips || []).forEach(function (tr) {
+        var ids = tr.workerIds || [];
+        if (!ids.length) return;
+        ids.forEach(function (wid) {
+          var row = rows[wid];
+          if (!row) return;
+          var share = R(Number(tr.amount || 0) / ids.length);
+          row.trips++; row.days++;
+          row.truckAmt = R(row.truckAmt + share);
+          var wn = ((db.workers || []).filter(function (x) { return x.id === wid; })[0] || {}).name || '';
+          lines.truck.push({ date: dateStr, workerId: wid, name: wn, kind: 'trip', men: ids.length, amount: share });
+        });
       });
     });
 
-    /* أطقم الانترلوك: الأمتار × سعر الطقم = إجمالي الطقم، وبعدين يتقسم */
+    /* أطقم الانترلوك: أمتار الطقم × سعر الطقم = الإجمالي، ويتقسم على شير الأعضاء */
     var crews = {};
     (settings.crews || []).forEach(function (c) {
-      crews[c.id] = { id: c.id, name: c.name, rate: Number(c.rate || 0), metres: 0, total: 0, members: [], presentCount: 0, equalShare: 0, assigned: 0 };
+      crews[c.id] = { id: c.id, name: c.name, rate: Number((rates.crews || {})[c.id] || 0), metres: 0, total: 0, members: [], assigned: 0, diff: 0, extras: 0, extraLines: [] };
     });
     days.forEach(function (dateStr) {
-      var day = db.days && db.days[dateStr];
-      if (!day || !day.crewMetres) return;
-      Object.keys(day.crewMetres).forEach(function (cid) {
+      var d = db.days && db.days[dateStr];
+      if (!d || !d.crewMetres) return;
+      Object.keys(d.crewMetres).forEach(function (cid) {
         if (!crews[cid]) return;
-        var m = Number(day.crewMetres[cid] || 0);
-        if (isFinite(m)) crews[cid].metres += m;
+        var m = Number(d.crewMetres[cid] || 0);
+        if (isFinite(m)) crews[cid].metres = R(crews[cid].metres + m);
       });
     });
-    Object.keys(crews).forEach(function (cid) {
-      var c = crews[cid];
-      c.metres = R(c.metres);
-      c.total = R(c.metres * c.rate);
-    });
+    Object.keys(crews).forEach(function (cid) { crews[cid].total = R(crews[cid].metres * crews[cid].rate); });
 
     var ov = (db.overrides && db.overrides[weekStart]) || {};
     var frozen = (db.frozen && db.frozen[weekStart]) || {};
-    var ovCrew = ov.crews || {};
     var ovShare = ov.shares || {};
+    var ovCrew = ov.crews || {};
 
     Object.keys(crews).forEach(function (cid) {
       var c = crews[cid];
       var members = (db.workers || []).filter(function (w) {
-        if (w.section !== 'interlock' || (w.payType || 'share') !== 'share') return false;
+        if (w.payType === 'daily') return false;      /* اليومية بتتحسب بالأيام */
         var eff = ovCrew[w.id] || w.crewId;
         return eff === cid;
       });
-      var present = members.filter(function (w) { return rows[w.id].days > 0; });
-      var equal = present.length ? R(c.total / present.length) : 0;
-      c.equalShare = equal;
-      c.presentCount = present.length;
-      c.members = members.map(function (w) {
+      members.forEach(function (w) {
         var row = rows[w.id];
+        var present = row.interCrews.indexOf(cid) !== -1;
         var custom = ovShare[w.id];
         var hasCustom = (custom !== null && custom !== undefined && custom !== '');
         var fz = (frozen[w.id] !== undefined && frozen[w.id] !== null) ? Number(frozen[w.id]) : null;
@@ -186,20 +229,33 @@
         var sv = Number(w.shareValue || 0);
         var hasShare = (w.shareValue !== null && w.shareValue !== undefined && w.shareValue !== '');
         var share = 0;
-        if (present.indexOf(w) !== -1) {
+        if (present) {
           if (fz !== null) share = fz;
           else if (hasCustom) share = Number(custom);
           else if (st === 'amount') share = sv;
           else share = R(c.total * sv / 100);
         }
-        row.share = R(share);
-        row.gross = R(row.gross + row.share);
-        row.crewId = cid;
-        c.assigned = R(c.assigned + row.share);
-        return { id: w.id, name: w.name, present: present.indexOf(w) !== -1, share: row.share,
-                 custom: hasCustom, days: row.days, shareType: st, shareValue: sv, hasShare: hasShare };
+        row.interShare = R(row.interShare + share);
+        row.interCrews.push('*' + cid);
+        c.assigned = R(c.assigned + share);
+        c.members.push({ id: w.id, name: w.name, present: present, share: share, days: row.interDays,
+                         custom: hasCustom, shareType: st, shareValue: sv, hasShare: hasShare });
       });
       c.diff = R(c.total - c.assigned);
+    });
+
+    /* بنود إضافية */
+    var crewExtras = 0;
+    (db.extras || []).forEach(function (x) {
+      if (x.week !== weekStart) return;
+      var amt = Number(x.amount || 0);
+      if (x.target === 'crew' && crews[x.crewId]) {
+        crews[x.crewId].extras = R(crews[x.crewId].extras + amt);
+        crews[x.crewId].extraLines.push({ label: x.label, amount: amt });
+        crewExtras = R(crewExtras + amt);
+      } else if (x.target === 'worker' && rows[x.workerId]) {
+        rows[x.workerId].extras = R(rows[x.workerId].extras + amt);
+      }
     });
 
     (db.advances || []).forEach(function (a) {
@@ -209,29 +265,40 @@
       row.advances = R(row.advances + Number(a.amount || 0));
     });
 
+    var workerExtras = 0;
     var list = Object.keys(rows).map(function (k) {
       var r = rows[k];
-      r.gross = R(r.gross); r.advances = R(r.advances); r.metres = R(r.metres);
+      r.interCrews = r.interCrews.filter(function (x) { return x.charAt(0) !== '*'; });
+      r.gross = R(r.tileAmt + r.interShare + r.interDaily + r.truckAmt + r.extras);
+      workerExtras = R(workerExtras + r.extras);
       r.carriedIn = R(carries[r.id] || 0);
       r.net = R(r.gross - r.advances - r.carriedIn);
       r.carriedOut = r.net < 0 ? R(-r.net) : 0;
       return r;
     });
 
-    var secTotals = { tile: 0, interlock: 0, truck: 0 };
-    var advTotal = 0, grossTotal = 0, carryInTotal = 0, carryOutTotal = 0, netTotal = 0;
+    /* عمال اليوم الواحد */
+    var oneoffs = (db.oneoffs || []).filter(function (o) { return weekStartOf(o.date) === weekStart; });
+    var oneoffsTotal = oneoffs.reduce(function (s, o) { return R(s + Number(o.amount || 0)); }, 0);
+
+    var totals = { tile: 0, interlock: 0, truck: 0, workerExtras: workerExtras, crewExtras: crewExtras,
+                   oneoffs: R(oneoffsTotal), advances: 0, carriedIn: 0, carriedOut: 0, gross: 0, net: 0,
+                   crewMetres: 0, crewMoney: 0 };
     list.forEach(function (r) {
       if (r.active === false && r.gross === 0 && r.advances === 0 && r.carriedIn === 0) return;
-      secTotals[r.section] = R(secTotals[r.section] + r.gross);
-      grossTotal = R(grossTotal + r.gross);
-      advTotal = R(advTotal + r.advances);
-      carryInTotal = R(carryInTotal + r.carriedIn);
-      carryOutTotal = R(carryOutTotal + r.carriedOut);
-      netTotal = R(netTotal + r.net);
+      totals.tile = R(totals.tile + r.tileAmt);
+      totals.interlock = R(totals.interlock + r.interShare + r.interDaily);
+      totals.truck = R(totals.truck + r.truckAmt);
+      totals.advances = R(totals.advances + r.advances);
+      totals.carriedIn = R(totals.carriedIn + r.carriedIn);
+      totals.carriedOut = R(totals.carriedOut + r.carriedOut);
+      totals.net = R(totals.net + r.net);
     });
-
-    var crewMetresTotal = 0, crewMoneyTotal = 0;
-    Object.keys(crews).forEach(function (cid) { crewMetresTotal += crews[cid].metres; crewMoneyTotal += crews[cid].total; });
+    Object.keys(crews).forEach(function (cid) {
+      totals.crewMetres = R(totals.crewMetres + crews[cid].metres);
+      totals.crewMoney = R(totals.crewMoney + crews[cid].total);
+    });
+    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.crewExtras + totals.oneoffs);
 
     return {
       weekStart: weekStart,
@@ -239,27 +306,18 @@
       days: days,
       rows: rows,
       list: list,
-      bySection: bySection,
+      lines: lines,
       crews: crews,
-      totals: {
-        tile: R(secTotals.tile),
-        interlock: R(secTotals.interlock),
-        truck: R(secTotals.truck),
-        gross: R(grossTotal),
-        advances: R(advTotal),
-        carriedIn: R(carryInTotal),
-        carriedOut: R(carryOutTotal),
-        net: R(netTotal),
-        crewMetres: R(crewMetresTotal),
-        crewMoney: R(crewMoneyTotal)
-      }
+      extras: (db.extras || []).filter(function (x) { return x.week === weekStart; }),
+      oneoffs: oneoffs,
+      totals: totals
     };
   }
 
   var api = {
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
-    weekLabel: weekLabel, rateFor: rateFor, metresFor: metresFor, computeWeek: computeWeek,
+    weekLabel: weekLabel, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, metresOf: metresOf, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, carryTable: carryTable,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
