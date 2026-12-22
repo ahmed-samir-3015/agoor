@@ -1,18 +1,33 @@
 {
-  "name": "أجور المصنع",
+  "name": "أجور المصنع — مصنع الأميرة",
   "short_name": "الأجور",
-  "description": "سجل أجور مصنع الأميرة — أسبوعي، سبت لخميس",
+  "description": "سجل أجور المصنع — أسبوعي من السبت للخميس",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f3ec",
-  "theme_color": "#0e6b52",
+  "background_color": "#f7f5fa",
+  "theme_color": "#4b2178",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
