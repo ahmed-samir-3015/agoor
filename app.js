@@ -659,6 +659,27 @@
     }
   });
 
+  /* أول ما الرقم يتغيّر نحفظه فورًا (من غير إعادة رسم عشان الكيبورد ما يقفلش) */
+  document.addEventListener('input', function (e) {
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.dataset.act;
+    var d = day(S.date);
+    if (act === 'tile-metres') {
+      d.tileMetres[t.dataset.id] = t.value;
+      save();
+      var w = workerById(t.dataset.id);
+      var amt = t.parentElement.querySelector('.amt');
+      if (amt && w) amt.textContent = fmt((Number(t.value) || 0) * C.rateFor(w, DB.settings)) + ' ج';
+    } else if (act === 'crew-metres') {
+      d.crewMetres[t.dataset.crew] = t.value;
+      save();
+      var crew = DB.settings.crews.filter(function (c) { return c.id === t.dataset.crew; })[0];
+      var amt2 = t.parentElement.querySelector('.amt');
+      if (amt2 && crew) amt2.textContent = fmt((Number(t.value) || 0) * Number(crew.rate || 0)) + ' ج';
+    }
+  });
+
   document.addEventListener('change', function (e) {
     var t = e.target.closest('[data-act]');
     if (!t) return;
