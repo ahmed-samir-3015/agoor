@@ -232,6 +232,7 @@
         if (!w) return;
         var cid = e.crewId || w.crewId || null;
         if (!cid || !crews[cid]) return;
+        if (e.takhlee) return;                 /* يوم التخليع مش يوم إنتاج */
         crewDays[cid] = crewDays[cid] || {};
         crewDays[cid][wid] = (crewDays[cid][wid] || 0) + 1;
       });
@@ -299,7 +300,7 @@
 
       members.forEach(function (w) {
         var row = rows[w.id];
-        var present = !!(row && row.interCrews.indexOf(cid) !== -1);
+        var present = !!((dc[w.id] || 0) > 0);   /* لازم يكون عمل إنتاج، التخليع لوحده مش نصيب */
         var type = w.payType || 'share';
         if (type === 'daily') {
           /* اليوميات بتتحسب في مرحلة لوحدها، لأنها بتتحمّل على طقم أو على المصنع */
