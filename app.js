@@ -31,7 +31,7 @@
         { id: 'c2', name: 'طقم عبده مناور', rate: 15, ownerId: null }
       ],
       truck: { driver: 300, worker: 250, trip: 250 },
-      takhleeRate: 250,
+      takhleeRate: 300,
       extraNames: ['رص بلاطات', 'خصم تالف', 'بدل سفر']
     };
   }
@@ -392,7 +392,7 @@
     var metres = (existing && existing.place === 'tile') ? existing.metres : (st ? st.metres : '');
     var rates = C.defaultRates(DB, weekOfDate());
     var takhlee = !!(existing && existing.takhlee);
-    var tRate = (existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 250);
+    var tRate = (existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300);
     S.entry = { workerId: wid, place: place, role: role, crewId: crewId, metres: metres, takhlee: takhlee, rate: tRate };
 
     var html = '<div class="sheet"><h2>' + (existing ? 'تعديل شغل اليوم' : 'تسجيل شغل اليوم') + '</h2>' +
@@ -420,7 +420,7 @@
         '<button class="chip' + (takhlee ? '' : ' on') + '" data-act="entry-takhlee" data-v="0">شغل عادي</button>' +
         '<button class="chip' + (takhlee ? ' on' : '') + '" data-act="entry-takhlee" data-v="1">تخليع</button>' +
         '</div></div>' +
-        (takhlee ? '<label class="fl">يومية التخليع النهاردة<input id="e-trate" type="number" inputmode="decimal" value="' + num(tRate) + '" placeholder="250"></label>' +
+        (takhlee ? '<label class="fl">يومية التخليع النهاردة<input id="e-trate" type="number" inputmode="decimal" value="' + num(tRate) + '" placeholder="300"></label>' +
           '<p class="note">التخليع بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار النهاردة.</p>'
         : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>');
     } else {
@@ -859,7 +859,7 @@
       rateRow('يومية السواق', 'truck.driver', 'ج/يوم') +
       rateRow('يومية العامل في العربية', 'truck.worker', 'ج/يوم') +
       rateRow('أجرة النقلة', 'truck.trip', 'ج') +
-      '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 250) + '"><span class="unit">ج/يوم</span></div>' +
+      '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
       '<p class="note">أجرة النقلة دي الافتراضية، وتقدر تغيّرها لكل نقلة لوحدها من شاشة اليوم.</p></section>';
 
     html += '<section class="card"><header class="cardhead"><h2>حساب الطقم</h2></header>' +
@@ -1457,7 +1457,7 @@
       if (i === 4) d.entries[sid.id] = { place: 'truck' };
       [m1, m2, m3, m4].forEach(function (w) { if (i < 5) d.entries[w.id] = { place: 'interlock', crewId: 'c1' }; });
       [m5, m6, m7, m8].forEach(function (w) { if (i < 5) d.entries[w.id] = { place: 'interlock', crewId: 'c2' }; });
-      if (i === 5) { [m1, m2, m3].forEach(function (w) { d.entries[w.id] = { place: 'interlock', crewId: 'c1', takhlee: true, rate: 250 }; }); }
+      if (i === 5) { [m1, m2, m3].forEach(function (w) { d.entries[w.id] = { place: 'interlock', crewId: 'c1', takhlee: true, rate: 300 }; }); }
       d.crewMetres.c1 = c1m[i]; d.crewMetres.c2 = c2m[i];
       if (i < 5) d.entries[drv.id] = { place: 'truck' };
       if (i !== 4) d.trips.push({ id: uid('t'), amount: 250, workerIds: [wrk.id] });
