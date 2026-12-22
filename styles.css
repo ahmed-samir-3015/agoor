@@ -334,3 +334,26 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .prow .del{padding:4px 6px;font-size:11.5px;flex:0 0 auto;opacity:.8}
 .prow .mini{width:74px;flex:0 0 74px}
 .prow .inherited{min-width:0;flex:0 0 auto;font-size:12px}
+
+/* حساب الطقم: إجمالي ← يوميات ← من بره ← الباقي */
+.crewcalc{margin:6px 0 10px;background:#faf7fd;border:1px solid #eee4f7;border-radius:12px;padding:8px 10px}
+.cline{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:3px 0;color:var(--ink-soft)}
+.cline b{color:var(--ink)}
+.cline.tot{border-top:1px dashed #e2d6f2;margin-top:4px;padding-top:6px;font-weight:800;font-size:14.5px}
+.cline.tot b{color:var(--green-dark)}
+.cline.owner{color:var(--green-dark);font-weight:700}
+.cline.owner b{color:var(--green-dark)}
+.cline .warn{color:var(--red)}
+.ownerrow select{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;background:#fff}
+.pcalc td{background:#f3ecfa;font-weight:800;color:#3a1660}
+.powner td{background:#fdf9ef;font-weight:800}
+.xdist{display:block;font-size:11.5px;color:var(--ink-soft);margin-top:2px}
+.xshare{display:block;font-size:11px;color:var(--amber)}
+.chargeselect{margin-top:3px;font:inherit;font-size:11.5px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;color:var(--ink-soft);max-width:150px}
+
+/* ترتيب الشاشات: الإداري كله في الإعدادات */
+.topactions{display:flex;gap:8px;margin:2px 0 12px}
+.sep{height:1px;background:var(--line);margin:14px 0}
+.lbl2{font-weight:800;font-size:14px;margin:6px 0 8px;color:var(--green-dark)}
+.warncard{border:2px solid var(--red);background:#fff5f5}
+.warncard p{font-size:13.5px;line-height:1.7}
