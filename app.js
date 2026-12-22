@@ -440,8 +440,9 @@
     var crewId = (st && st.crewId) || (existing && existing.crewId) || w.crewId || ((DB.settings.crews[0] || {}).id);
     var metres = (existing && existing.place === 'tile') ? existing.metres : (st ? st.metres : '');
     var rates = C.defaultRates(DB, weekOfDate());
-    var takhlee = !!(existing && existing.takhlee);
-    var tRate = (existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300);
+    var takhlee = !!((S.entry && S.entry.takhlee) || (existing && existing.takhlee));
+    var tRate = (S.entry && S.entry.rate !== undefined && S.entry.rate !== '') ? S.entry.rate
+      : ((existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300));
     S.entry = { workerId: wid, place: place, role: role, crewId: crewId, metres: metres, takhlee: takhlee, rate: tRate };
 
     var html = '<div class="sheet"><h2>' + (existing ? 'تعديل شغل اليوم' : 'تسجيل شغل اليوم') + '</h2>' +
@@ -1466,6 +1467,11 @@
   });
 
   document.addEventListener('change', function (e) {
+    /* اختيار العامل في نافذة تسجيل اليوم: مالوش data-act، فلازم يتعامل قبل الفلتر */
+    if (e.target && e.target.id === 'e-worker') {
+      if (S.entry) { S.entry.workerId = e.target.value; openEntry(e.target.value); }
+      return;
+    }
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var act = t.dataset.act;
