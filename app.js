@@ -38,7 +38,7 @@
       if (raw) {
         var db = JSON.parse(raw);
         if (!db.settings) db.settings = defaultSettings();
-        db.days = db.days || {}; db.advances = db.advances || []; db.overrides = db.overrides || {};
+        db.days = db.days || {}; db.advances = db.advances || []; db.overrides = db.overrides || {}; db.frozen = db.frozen || {};
         return db;
       }
     } catch (e) { console.warn(e); }
@@ -252,6 +252,7 @@
   /* ---------- تبويب الحساب ---------- */
   function renderSettle() {
     var ws = C.weekStartOf(S.date);
+    freezePastWeek(ws);
     var w = C.computeWeek(DB, ws);
     var rows = w.list.filter(function (r) {
       return r.gross !== 0 || r.advances !== 0 || (r.active !== false && r.days > 0);
@@ -291,14 +292,19 @@
       html += '<div class="crewbox"><div class="crewtop"><span class="nm">' + esc(c.name) + '</span>' +
         '<span class="tag">' + fmt(c.metres) + ' م × ' + fmt(c.rate) + ' = <b>' + fmt(c.total) + ' ج</b></span></div>';
       if (c.members.length) {
-        html += '<div class="sharehint">' + (c.presentCount ? 'نصيب الفرد: ' + fmt(c.equalShare) + ' ج (' + c.presentCount + ' حاضرين)' : 'محدش حاضر') +
-          (Math.abs(c.assigned - c.total) > 0.5 ? ' · <b class="warn">النصيب المعدّل مختلف عن إجمالي الطقم</b>' : '') + '</div>';
-        html += '<table class="tbl tight"><thead><tr><th>الاسم</th><th>الأيام</th><th>النصيب</th><th>مصاريف</th><th>الصافي</th></tr></thead><tbody>';
+        var diff = C.R(c.total - c.assigned);
+        html += '<div class="sharehint">إجمالي الطقم <b>' + fmt(c.total) + ' ج</b> · مجموع الأنصبة <b>' + fmt(c.assigned) + ' ج</b>' +
+          (Math.abs(diff) > 0.5
+            ? ' · <b class="warn">' + (diff > 0 ? 'ناقص ' : 'زيادة ') + fmt(Math.abs(diff)) + ' ج</b>'
+            : ' · <b class="ok">مطابق</b>') + '</div>';
+        html += '<table class="tbl tight"><thead><tr><th>الاسم</th><th>النصيب</th><th>الأيام</th><th>مصاريف</th><th>الصافي</th></tr></thead><tbody>';
         c.members.forEach(function (m) {
           var r = w.rows[m.id];
-          html += '<tr' + (m.present ? '' : ' class="absent"') + '><td class="nmcell">' + esc(m.name) + '</td>' +
+          html += '<tr' + (m.present ? '' : ' class="absent"') + '>' +
+            '<td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + m.id + '">' + esc(m.name) + '</button>' +
+            '<small>' + (m.hasShare ? (m.shareType === 'amount' ? 'مبلغ ثابت' : fmt(m.shareValue) + '%') : '<b class="warn">حدّد نصيبه</b>') + '</small></td>' +
+            '<td class="netcell">' + (m.hasShare ? fmt(m.share) : '<span class="warn">— مفيش نصيب</span>') + '</td>' +
             '<td>' + m.days + '</td>' +
-            '<td><input class="mini share" type="number" inputmode="decimal" data-act="share" data-id="' + m.id + '" value="' + (m.present ? m.share : '') + '"' + (m.present ? '' : ' disabled') + '></td>' +
             '<td class="adv">' + (r.advances ? fmt(r.advances) : '—') + '</td><td class="netcell">' + fmt(r.net) + '</td></tr>';
         });
         html += '</tbody></table>';
@@ -378,7 +384,10 @@
     }
     if (w.section === 'interlock') {
       var crew = DB.settings.crews.filter(function (c) { return c.id === w.crewId; })[0];
-      return (w.payType === 'daily' ? 'يومية ' + fmt(rate) + ' ج' : 'نصيب من ' + esc(crew ? crew.name : 'من غير طقم'));
+      var crewName = esc(crew ? crew.name : 'من غير طقم');
+      if (w.payType === 'daily') return 'يومية ' + fmt(rate) + ' ج';
+      var shareTxt = (w.shareType === 'amount') ? fmt(w.shareValue) + ' ج في الأسبوع' : fmt(w.shareValue || 0) + '%';
+      return 'نصيب ' + shareTxt + ' · ' + crewName;
     }
     return (w.role === 'driver' ? 'سواق' : 'عامل') + ' · ' + fmt(rate) + ' ج/يوم';
   }
@@ -449,6 +458,8 @@
     html += '<div id="sec-interlock" class="secbox' + (sec === 'interlock' ? '' : ' hidden') + '">' +
       '<label class="fl">الطقم<select id="f-crew">' + DB.settings.crews.map(function (c) { return '<option value="' + c.id + '"' + (c.id === w.crewId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fl">طريقة الحساب<select id="f-pay"><option value="share"' + (w.payType !== 'daily' ? ' selected' : '') + '>نصيب من الطقم</option><option value="daily"' + (w.payType === 'daily' ? ' selected' : '') + '>يومية</option></select></label>' +
+      '<label class="fl">نصيبه من الطقم<select id="f-sharetype"><option value="pct"' + (w.shareType !== 'amount' ? ' selected' : '') + '>نسبة من إجمالي الطقم %</option><option value="amount"' + (w.shareType === 'amount' ? ' selected' : '') + '>مبلغ ثابت في الأسبوع</option></select></label>' +
+      '<label class="fl">قيمة النصيب<input id="f-shareval" type="number" inputmode="decimal" value="' + num(w.shareValue) + '" placeholder="25"></label>' +
       '<label class="fl">اليومية (لو بياخد يومية)<input id="f-drate" type="number" inputmode="decimal" value="' + num(w.payType === 'daily' ? w.rate : '') + '" placeholder="0"></label></div>';
 
     html += '<div id="sec-truck" class="secbox' + (sec === 'truck' ? '' : ' hidden') + '">' +
@@ -476,6 +487,8 @@
     } else if (sec === 'interlock') {
       w.crewId = document.getElementById('f-crew').value;
       w.payType = document.getElementById('f-pay').value;
+      w.shareType = document.getElementById('f-sharetype').value;
+      w.shareValue = document.getElementById('f-shareval').value;
       w.rate = w.payType === 'daily' ? document.getElementById('f-drate').value : '';
       w.role = null; w.servesId = '';
     } else {
@@ -501,8 +514,23 @@
   }
 
   /* ---------- الطباعة ---------- */
+  function freezePastWeek(ws) {
+    var cur = C.weekStartOf(C.todayStr());
+    if (ws >= cur) return;
+    if (DB.frozen && DB.frozen[ws]) return;
+    var w = C.computeWeek(DB, ws);
+    var snap = {};
+    Object.keys(w.crews).forEach(function (cid) {
+      w.crews[cid].members.forEach(function (m) { snap[m.id] = m.share; });
+    });
+    DB.frozen = DB.frozen || {};
+    DB.frozen[ws] = snap;
+    save();
+  }
+
   function buildSheet() {
     var ws = C.weekStartOf(S.date);
+    freezePastWeek(ws);
     var w = C.computeWeek(DB, ws);
     var rows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || (r.active !== false && r.days > 0); });
     var h = '<div class="sheetpage">' +
@@ -533,10 +561,10 @@
       Object.keys(w.crews).forEach(function (cid) {
         var c = w.crews[cid];
         if (!c.metres && !c.members.length) return;
-        b2 += '<tr class="pcrew"><td colspan="7">' + esc(c.name) + ' — ' + fmt(c.metres) + ' متر × ' + fmt(c.rate) + ' = ' + fmt(c.total) + ' ج</td></tr>';
+        b2 += '<tr class="pcrew"><td colspan="7">' + esc(c.name) + ' — ' + fmt(c.metres) + ' متر × ' + fmt(c.rate) + ' = ' + fmt(c.total) + ' ج · مجموع الأنصبة ' + fmt(c.assigned) + ' ج' + (Math.abs(C.R(c.total - c.assigned)) > 0.5 ? ' (فرق ' + fmt(C.R(c.total - c.assigned)) + ')' : '') + '</td></tr>';
         c.members.forEach(function (m) {
           var r = w.rows[m.id];
-          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>نصيب</td><td>' + m.days + ' يوم</td><td></td><td>' + fmt(m.share) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
+          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + (m.hasShare ? (m.shareType === 'amount' ? 'نصيب ثابت' : 'نصيب ' + fmt(m.shareValue) + '%') : 'بدون نصيب') + '</td><td>' + m.days + ' يوم</td><td></td><td>' + fmt(m.share) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
         });
         interRows.filter(function (r) { return r.crewId === cid && r.payType === 'daily'; }).forEach(function (r) {
           b2 += '<tr><td class="pname">' + esc(r.name) + '</td><td>يومية</td><td>' + r.days + ' يوم</td><td>' + fmt(r.rate) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
@@ -762,6 +790,15 @@
 
     var drv = W('درويش عبداللطيف', 'truck', 'driver', 'daily', '', null);
     var wrk = W('عاطف سعد', 'truck', 'worker', 'daily', '', null);
+
+    var pcts = { c1: [30, 25, 25, 20], c2: [30, 25, 25, 20] };
+    var seenCrew = { c1: 0, c2: 0 };
+    db.workers.forEach(function (w) {
+      if (w.section === 'interlock' && (w.payType || 'share') === 'share') {
+        w.shareType = 'pct';
+        w.shareValue = pcts[w.crewId][seenCrew[w.crewId]++] || 0;
+      }
+    });
 
     var tileMetres = [980, 1120, 1040, 1260, 880, 1150];
     var c1m = [320, 340, 310, 360, 300, 330];
