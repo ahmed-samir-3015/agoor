@@ -55,8 +55,38 @@
     return (own !== null && own !== undefined && own !== '') ? Number(own) : 0;
   }
 
-  function computeWeek(db, weekStart) {
+  function weekOfAdvance(a) { return a.week || weekStartOf(a.date); }
+
+  function earliestWeek(db) {
+    var list = [];
+    (db.advances || []).forEach(function (a) { list.push(weekOfAdvance(a)); });
+    list.sort();
+    return list[0] || null;
+  }
+
+  /* رصيد مرحّل: كل أسبوع يتحسب لوحده، وأي عجز في أسبوع يترحّل لللي بعده */
+  function carryTable(db, weekStart) {
+    var out = {};
+    var start = earliestWeek(db);
+    if (!start || start >= weekStart) return out;
+    var w = start, guard = 0;
+    while (w < weekStart && guard < 500) {
+      var wk = computeWeek(db, w, { noCarry: true });
+      (db.workers || []).forEach(function (ww) {
+        var r = wk.rows[ww.id];
+        if (!r) return;
+        var prev = out[ww.id] || 0;
+        var due = r.gross - r.advances - prev;
+        out[ww.id] = due < 0 ? R(-due) : 0;
+      });
+      w = addDays(w, 7); guard++;
+    }
+    return out;
+  }
+
+  function computeWeek(db, weekStart, opts) {
     var days = workDays(weekStart);
+    var carries = (!opts || !opts.noCarry) ? carryTable(db, weekStart) : {};
     var settings = db.settings || {};
     var rows = {};
     var bySection = { tile: [], interlock: [], truck: [] };
@@ -66,7 +96,7 @@
         id: w.id, name: w.name, section: w.section, role: w.role, crewId: w.crewId || null,
         payType: w.payType || 'metre', active: w.active !== false,
         rate: rateFor(w, settings), days: 0, metres: 0, gross: 0, share: 0,
-        daily: 0, advances: 0, net: 0
+        daily: 0, tripPay: 0, trips: 0, advances: 0, carriedIn: 0, carriedOut: 0, net: 0
       };
       if (bySection[w.section]) bySection[w.section].push(w.id);
     });
@@ -79,7 +109,22 @@
 
       (db.workers || []).forEach(function (w) {
         var row = rows[w.id];
-        if (!row || !presentIn(day, w.id)) return;
+        if (!row) return;
+        if (w.section === 'truck' && (w.payType || 'daily') === 'trip') {
+          var gotT = 0, tripsT = 0;
+          (day.trips || []).forEach(function (tr) {
+            var ids = tr.workerIds || [];
+            if (ids.indexOf(w.id) === -1 || !ids.length) return;
+            gotT += Number(tr.amount || 0) / ids.length;
+            tripsT += 1;
+          });
+          row.tripPay = R((row.tripPay || 0) + gotT);
+          row.trips = (row.trips || 0) + tripsT;
+          row.gross += gotT;
+          if (tripsT) row.days++;
+          return;
+        }
+        if (!presentIn(day, w.id)) return;
         row.days++;
 
         if (w.section === 'tile') {
@@ -158,7 +203,7 @@
     });
 
     (db.advances || []).forEach(function (a) {
-      if (days.indexOf(a.date) === -1) return;
+      if (weekOfAdvance(a) !== weekStart) return;
       var row = rows[a.workerId];
       if (!row) return;
       row.advances = R(row.advances + Number(a.amount || 0));
@@ -166,17 +211,23 @@
 
     var list = Object.keys(rows).map(function (k) {
       var r = rows[k];
-      r.gross = R(r.gross); r.advances = R(r.advances); r.net = R(r.gross - r.advances); r.metres = R(r.metres);
+      r.gross = R(r.gross); r.advances = R(r.advances); r.metres = R(r.metres);
+      r.carriedIn = R(carries[r.id] || 0);
+      r.net = R(r.gross - r.advances - r.carriedIn);
+      r.carriedOut = r.net < 0 ? R(-r.net) : 0;
       return r;
     });
 
     var secTotals = { tile: 0, interlock: 0, truck: 0 };
-    var advTotal = 0, grossTotal = 0;
+    var advTotal = 0, grossTotal = 0, carryInTotal = 0, carryOutTotal = 0, netTotal = 0;
     list.forEach(function (r) {
-      if (r.active === false && r.gross === 0 && r.advances === 0) return;
+      if (r.active === false && r.gross === 0 && r.advances === 0 && r.carriedIn === 0) return;
       secTotals[r.section] = R(secTotals[r.section] + r.gross);
       grossTotal = R(grossTotal + r.gross);
       advTotal = R(advTotal + r.advances);
+      carryInTotal = R(carryInTotal + r.carriedIn);
+      carryOutTotal = R(carryOutTotal + r.carriedOut);
+      netTotal = R(netTotal + r.net);
     });
 
     var crewMetresTotal = 0, crewMoneyTotal = 0;
@@ -196,7 +247,9 @@
         truck: R(secTotals.truck),
         gross: R(grossTotal),
         advances: R(advTotal),
-        net: R(grossTotal - advTotal),
+        carriedIn: R(carryInTotal),
+        carriedOut: R(carryOutTotal),
+        net: R(netTotal),
         crewMetres: R(crewMetresTotal),
         crewMoney: R(crewMoneyTotal)
       }
@@ -207,6 +260,7 @@
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, rateFor: rateFor, metresFor: metresFor, computeWeek: computeWeek,
+    weekOfAdvance: weekOfAdvance, carryTable: carryTable,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;
