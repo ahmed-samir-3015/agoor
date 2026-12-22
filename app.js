@@ -51,6 +51,7 @@
 
   var DB = load();
   var S = { tab: 'day', date: C.todayStr(), editing: null, advanceWorker: null };
+  if (C.parseYmd(S.date).getDay() === 5) S.date = C.addDays(S.date, -1);  /* الجمعة راحة */
   var hashTab = (location.hash || '').replace('#', '');
   if (['day', 'settle', 'workers', 'settings'].indexOf(hashTab) !== -1) S.tab = hashTab;
 
@@ -511,8 +512,9 @@
         return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + esc(ROLE_NAME[r.role] || '') + '</td><td>' + fmt(r.metres) + '</td><td>' + fmt(r.rate) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
       }).join('');
       var tm = tileRows.reduce(function (s, r) { return s + r.metres; }, 0);
+      var ta = tileRows.reduce(function (s, r) { return s + r.advances; }, 0);
       h += table('مصنع البلاط', ['الاسم', 'الدور', 'الأمتار', 'سعر المتر', 'الإجمالي', 'مصاريف', 'الصافي'], b,
-        '<td>الإجمالي</td><td></td><td>' + fmt(tm) + '</td><td></td><td>' + fmt(w.totals.tile) + '</td><td></td><td class="pb">' + fmt(tileRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
+        '<td>الإجمالي</td><td></td><td>' + fmt(tm) + '</td><td></td><td>' + fmt(w.totals.tile) + '</td><td>' + (ta ? fmt(ta) : '') + '</td><td class="pb">' + fmt(tileRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
     }
 
     var interRows = rows.filter(function (r) { return r.section === 'interlock'; });
@@ -530,8 +532,9 @@
           b2 += '<tr><td class="pname">' + esc(r.name) + '</td><td>يومية</td><td>' + r.days + ' يوم</td><td>' + fmt(r.rate) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
         });
       });
+      var ia = interRows.reduce(function (s, r) { return s + r.advances; }, 0);
       h += table('مصنع الانترلوك', ['الاسم', 'الحساب', 'الأيام', 'السعر', 'الإجمالي', 'مصاريف', 'الصافي'], b2,
-        '<td>الإجمالي</td><td></td><td></td><td></td><td>' + fmt(w.totals.interlock) + '</td><td></td><td class="pb">' + fmt(interRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
+        '<td>الإجمالي</td><td></td><td></td><td></td><td>' + fmt(w.totals.interlock) + '</td><td>' + (ia ? fmt(ia) : '') + '</td><td class="pb">' + fmt(interRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
     }
 
     var truckRows = rows.filter(function (r) { return r.section === 'truck'; });
@@ -539,8 +542,9 @@
       var b3 = truckRows.map(function (r) {
         return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + (r.role === 'driver' ? 'سواق' : 'عامل') + '</td><td>' + r.days + '</td><td>' + fmt(r.rate) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td class="pb">' + fmt(r.net) + '</td></tr>';
       }).join('');
+      var tra = truckRows.reduce(function (s, r) { return s + r.advances; }, 0);
       h += table('العربية', ['الاسم', 'الوظيفة', 'الأيام', 'اليومية', 'الإجمالي', 'مصاريف', 'الصافي'], b3,
-        '<td>الإجمالي</td><td></td><td></td><td></td><td>' + fmt(w.totals.truck) + '</td><td></td><td class="pb">' + fmt(truckRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
+        '<td>الإجمالي</td><td></td><td></td><td></td><td>' + fmt(w.totals.truck) + '</td><td>' + (tra ? fmt(tra) : '') + '</td><td class="pb">' + fmt(truckRows.reduce(function (s, r) { return s + r.net; }, 0)) + '</td>');
     }
 
     h += '<div class="psum">' +
