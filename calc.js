@@ -481,7 +481,7 @@
     list.forEach(function (r) {
       if (r.active === false && r.gross === 0 && r.advances === 0 && r.carriedIn === 0) return;
       totals.tile = R(totals.tile + r.tileAmt);
-      totals.interlock = R(totals.interlock + r.interShare + r.interDaily);
+      totals.interlock = R(totals.interlock + r.interShare + r.interDaily + r.crewExtras);
       totals.truck = R(totals.truck + r.truckAmt);
       totals.advances = R(totals.advances + r.advances);
       totals.carriedIn = R(totals.carriedIn + r.carriedIn);
@@ -492,7 +492,7 @@
       totals.crewMetres = R(totals.crewMetres + crews[cid].metres);
       totals.crewMoney = R(totals.crewMoney + crews[cid].total);
     });
-    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.crewExtras + totals.oneoffs + totals.factoryItems);
+    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.oneoffs + totals.factoryItems);
 
     return {
       weekStart: weekStart,
