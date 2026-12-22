@@ -128,6 +128,16 @@
     });
     html += '</div>';
 
+    if (!DB.workers.length) {
+      html += '<section class="card onboard"><h2>ابدأ من هنا</h2><ol>' +
+        '<li>حدّد سعر المتر لكل دور في الإعدادات: بريستا، مكنة، أرضية، مقشطة جالي وتنعيم.</li>' +
+        '<li>ضيف العمال وأفراد الأطقم والسواق من تبويب العمال.</li>' +
+        '<li>كل يوم: علّم الحضور، اكتب الأمتار، وسجّل المصاريف.</li>' +
+        '<li>يوم الخميس: افتح تبويب الحساب واطبع ورقة الأسبوع.</li>' +
+        '</ol><div class="obbtns"><button class="btn primary" data-act="tab" data-tab="settings">الإعدادات</button>' +
+        '<button class="btn" data-act="tab" data-tab="workers">العمال</button></div></section>';
+    }
+
     /* مصنع البلاط */
     var tileToday = 0;
     tile.forEach(function (w) {
