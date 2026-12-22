@@ -1414,6 +1414,8 @@
       case 'import': {
         var inp = document.createElement('input');
         inp.type = 'file'; inp.accept = 'application/json,.json';
+        inp.style.position = 'fixed'; inp.style.left = '-9999px';
+        document.body.appendChild(inp);
         inp.onchange = function () {
           var f = inp.files[0]; if (!f) return;
           var fr = new FileReader();
@@ -1425,6 +1427,7 @@
               DB = normalize(obj.v === 2 ? obj : migrate(obj));
               save(); render(); alert('تم استيراد النسخة.');
             } catch (err) { alert('الملف مش صالح.'); }
+            if (inp.parentNode) inp.parentNode.removeChild(inp);
           };
           fr.readAsText(f);
         };
