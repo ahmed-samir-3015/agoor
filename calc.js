@@ -117,6 +117,7 @@
     });
 
     var ov = (db.overrides && db.overrides[weekStart]) || {};
+    var frozen = (db.frozen && db.frozen[weekStart]) || {};
     var ovCrew = ov.crews || {};
     var ovShare = ov.shares || {};
 
@@ -135,13 +136,25 @@
         var row = rows[w.id];
         var custom = ovShare[w.id];
         var hasCustom = (custom !== null && custom !== undefined && custom !== '');
-        var share = present.indexOf(w) === -1 ? 0 : (hasCustom ? Number(custom) : equal);
+        var fz = (frozen[w.id] !== undefined && frozen[w.id] !== null) ? Number(frozen[w.id]) : null;
+        var st = w.shareType || 'pct';
+        var sv = Number(w.shareValue || 0);
+        var hasShare = (w.shareValue !== null && w.shareValue !== undefined && w.shareValue !== '');
+        var share = 0;
+        if (present.indexOf(w) !== -1) {
+          if (fz !== null) share = fz;
+          else if (hasCustom) share = Number(custom);
+          else if (st === 'amount') share = sv;
+          else share = R(c.total * sv / 100);
+        }
         row.share = R(share);
         row.gross = R(row.gross + row.share);
         row.crewId = cid;
         c.assigned = R(c.assigned + row.share);
-        return { id: w.id, name: w.name, present: present.indexOf(w) !== -1, share: row.share, custom: hasCustom, days: row.days };
+        return { id: w.id, name: w.name, present: present.indexOf(w) !== -1, share: row.share,
+                 custom: hasCustom, days: row.days, shareType: st, shareValue: sv, hasShare: hasShare };
       });
+      c.diff = R(c.total - c.assigned);
     });
 
     (db.advances || []).forEach(function (a) {
