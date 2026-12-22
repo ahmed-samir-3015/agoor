@@ -1,4 +1,4 @@
-const CACHE = 'agoor-v8';
+const CACHE = 'agoor-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,9 @@ const ASSETS = [
   './app.js',
   './manifest.webmanifest',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './logo.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (e) => {
