@@ -1,11 +1,17 @@
-/* إعدادات Firebase — مشروع amaliyat (نفس مشروع تطبيق العمليات)،
-   والحساب مخصص لتطبيق الأجور لوحده، والقواعد مسموحة له على مسار factories بس. */
-window.AGOOR_FIREBASE = {
-  apiKey: "AIzaSyC3jrdF4Rqa1yEXPz8A8PE9AD9Hb09Q6lw",
-  authDomain: "amaliyat.firebaseapp.com",
-  projectId: "amaliyat",
-  storageBucket: "amaliyat.appspot.com",
-  messagingSenderId: "74520133571",
-  appId: "1:74520133571:web:502bc85f925ce261348776",
-  loginEmail: "agoor-payroll@amaliyat.invalid"
-};
+/* إعدادات Firebase — مش متظبطة.
+   التطبيق شغال محلي بالكامل، والبيانات على الجهاز + النسخ الاحتياطي.
+   لما يتعمل مشروع Firebase مخصص للمصنع، بتحط هنا إعدادات التطبيق من الكونسول،
+   وبعدها المزامنة بتشتغل لوحدها.
+
+   الشكل المطلوب:
+   window.AGOOR_FIREBASE = {
+     apiKey: "...",                     // من Project settings → Your apps → Web app
+     authDomain: "<project>.firebaseapp.com",
+     projectId: "<project>",
+     storageBucket: "<project>.appspot.com",
+     messagingSenderId: "...",
+     appId: "...",
+     loginEmail: "agoor@<project>.invalid"   // حساب واحد للتطبيق، الكود بيتغير من جوه التطبيق
+   };
+*/
+window.AGOOR_FIREBASE = null;
