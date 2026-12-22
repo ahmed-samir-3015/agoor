@@ -10,8 +10,7 @@
      projectId: "<project>",
      storageBucket: "<project>.appspot.com",
      messagingSenderId: "...",
-     appId: "...",
-     loginEmail: "agoor@<project>.invalid"   // حساب واحد للتطبيق، الكود بيتغير من جوه التطبيق
+     appId: "..."                       // مفيش أي كود أو باسورد هنا — المستخدم بيكتب الإيميل والكود في التطبيق
    };
 */
 window.AGOOR_FIREBASE = null;
