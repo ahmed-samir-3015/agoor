@@ -940,8 +940,10 @@
       return html;
     }
     if (!cl.state.user) {
-      html += '<p class="note">اكتب كود الدخول اللي وصلك، والبيانات هتتزامن مع السحابة وتبان على أي جهاز تاني بنفس الكود.</p>' +
-        '<label class="fl">كود الدخول<input id="cl-code" type="password" placeholder="الكود"></label>' +
+      var savedEmail = (cl.meta && cl.meta().email) || '';
+      html += '<p class="note">اكتب الإيميل والكود اللي وصلكم، والبيانات هتتزامن مع السحابة وتبان على أي جهاز تاني بنفس الحساب. الكود مش بيتحفظ على الجهاز — الجهاز بيفضل داخل بعد أول مرة.</p>' +
+        '<label class="fl">الإيميل<input id="cl-email" type="email" inputmode="email" dir="ltr" value="' + esc(savedEmail) + '" placeholder="agoor@..."></label>' +
+        '<label class="fl">الكود<input id="cl-code" type="password" placeholder="الكود"></label>' +
         '<button class="btn wide primary" data-act="cloud-login">دخول</button></section>';
       return html;
     }
@@ -1292,9 +1294,10 @@
       case 'del-advance': DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; }); save(); render(); break;
 
       case 'cloud-login': {
+        var em = (document.getElementById('cl-email').value || '').trim();
         var code = (document.getElementById('cl-code').value || '').trim();
-        if (!code) { alert('اكتب الكود'); return; }
-        window.Cloud.signIn(code).then(function () {
+        if (!em || !code) { alert('اكتب الإيميل والكود'); return; }
+        window.Cloud.signIn(em, code).then(function () {
           return window.Cloud.syncNow(DB, applyRemote);
         }).then(function (r) {
           alert(r === 'pulled' ? 'اتصلت بالسحابة، وبيانات السحابة أحدث فاتحمّلت.' : 'اتصلت بالسحابة.');
