@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e6b52">
+<meta name="theme-color" content="#4b2178">
 <title>أجور المصنع</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,7 +15,11 @@
 <body>
 <div id="app">
   <header class="topbar">
-    <div class="brand">أجور المصنع</div>
+    <img class="brandlogo" src="logo.png" alt="">
+    <div class="brandwrap">
+      <div class="brand">أجور المصنع</div>
+      <div class="brandsub" id="brandsub"></div>
+    </div>
     <div class="demoflag" id="demoflag">نسخة تجريبية</div>
   </header>
 
@@ -33,6 +37,10 @@
     <button class="tab" data-tab="workers">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-3.6 3.4-5.5 7.5-5.5s7.5 1.9 7.5 5.5"/></svg>
       <span>العمال</span>
+    </button>
+    <button class="tab" data-tab="prices">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M14.8 9.3c-.6-.7-1.6-1-2.8-1-1.6 0-2.6.8-2.6 1.9 0 1.2 1.1 1.7 2.9 2.1 1.9.4 2.8.9 2.8 2.1 0 1.2-1.1 1.9-2.8 1.9-1.3 0-2.3-.4-2.9-1.1"/></svg>
+      <span>الأسعار</span>
     </button>
     <button class="tab" data-tab="settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 00-1.7-1L14.5 3h-5l-.4 2.1a7 7 0 00-1.7 1l-2.3-1-2 3.4L5.1 11a7 7 0 000 2l-2 1.5 2 3.4 2.3-1a7 7 0 001.7 1l.4 2.1h5l.4-2.1a7 7 0 001.7-1l2.3 1 2-3.4-2-1.5c.1-.3.1-.7.1-1z"/></svg>
