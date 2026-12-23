@@ -16,6 +16,19 @@
   ];
   var ROLE_NAME = {};
   TILE_ROLES.forEach(function (r) { ROLE_NAME[r.id] = r.name; });
+  /* أنواع العمال في البلاط — المقشطة نوع واحد بمرحلتين على سطر اليوم */
+  var WORKER_ROLES = [
+    { id: 'bresta', name: 'صانع بريستا' },
+    { id: 'makana', name: 'صانع مكنة' },
+    { id: 'ardiya', name: 'أرضية' },
+    { id: 'mokashta', name: 'مقشطة (جلي وتنعيم)' }
+  ];
+  var WORKER_ROLE_NAME = {};
+  WORKER_ROLES.forEach(function (r) { WORKER_ROLE_NAME[r.id] = r.name; });
+  function workerRoleName(role) {
+    if (role === 'gali' || role === 'taneem') return WORKER_ROLE_NAME.mokashta;   /* بيانات قديمة */
+    return WORKER_ROLE_NAME[role] || 'بلاط';
+  }
   var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية' };
 
   /* ---------- الإعدادات والبيانات ---------- */
@@ -144,7 +157,7 @@
     if (window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
   }
 
-  var SCHEMA = 5;
+  var SCHEMA = 6;
   var MIGRATE_FAIL = null;
   /* ترحيل من نسخة لنسخة: بنزوّد الحقول الجديدة وبنسيب كل حاجة المستخدم كتبها زي ما هي */
   var MIGRATIONS = {
@@ -185,6 +198,25 @@
       /* شغل البلاط بقى سطور: دور + أمتار + اللي اشتغلوا عليه (بدل خانة لكل عامل) */
       C.migrateTileWork(db);
       db.v = 5;
+      return db;
+    },
+    6: function (db) {
+      /* المقشطة بقت نوع واحد: جلي وتنعيم بيتحددوا على سطر اليوم.
+         العمال اللي كانوا «جالي» أو «تنعيم» بيتحولوا لـ«مقشطة» — ومراحلهم القديمة محفوظة في سطور الأيام. */
+      (db.workers || []).forEach(function (w) {
+        if (w.defPlace === 'tile' && (w.defRole === 'gali' || w.defRole === 'taneem')) w.defRole = 'mokashta';
+      });
+      Object.keys(db.days || {}).forEach(function (dt) {
+        var d = db.days[dt] || {};
+        (d.tileWork || []).forEach(function (rec) {
+          if (rec.role === 'mokashta') rec.role = 'gali';
+        });
+        Object.keys(d.entries || {}).forEach(function (wid) {
+          var e = d.entries[wid];
+          if (e && e.place === 'tile' && e.role === 'mokashta') e.role = 'gali';
+        });
+      });
+      db.v = 6;
       return db;
     }
   };
@@ -360,8 +392,8 @@
       var tileW = actW.filter(function (x) { return (x.defPlace || 'tile') === 'tile'; });
       if (tileW.length) {
         html += attGroup('مصنع البلاط');
-        TILE_ROLES.forEach(function (r) {
-          var grp = tileW.filter(function (x) { return (x.defRole || 'gali') === r.id; });
+        WORKER_ROLES.forEach(function (r) {
+          var grp = tileW.filter(function (x) { return workerRoleName(x.defRole) === r.name; });
           if (!grp.length) return;
           html += '<div class="attsub">' + esc(r.name) + ' <span class="cnt">' + grp.length + '</span></div>';
           grp.forEach(function (x) { html += attRow(x); });
@@ -591,7 +623,8 @@
     var wid = workerId || (useDraft && st.workerId) || (rec && (rec.workers || [])[0]) || list[0].id;
     var w = workerById(wid);
     if (!w) { wid = list[0].id; w = workerById(wid); }
-    var role = useDraft ? st.role : ((rec && rec.role) || w.defRole || 'gali');
+    var role = useDraft ? st.role : ((rec && rec.role) || C.payRole(w.defRole) || 'gali');
+    if (role === 'mokashta') role = 'gali';
     var metres = useDraft ? st.metres : (rec ? rec.metres : '');
     var partners = (useDraft ? (st.partners || []) : (rec ? (rec.workers || []).slice(1) : [])) || [];
     var split = (useDraft ? st.split : (rec && rec.split)) || 'half';
@@ -1054,7 +1087,7 @@
   function workerSub(w) {
     var rates = C.defaultRates(DB, weekOfDate());
     var bits = [];
-    if (w.defPlace === 'tile') bits.push(ROLE_NAME[w.defRole] || 'بلاط');
+    if (w.defPlace === 'tile') bits.push(workerRoleName(w.defRole));
     else if (w.defPlace === 'interlock') {
       var c = crewById(w.crewId);
       bits.push(c ? c.name : 'انترلوك');
@@ -1174,7 +1207,7 @@
     html += '<div class="secbox' + (p === 'tile' ? '' : ' hidden') + '">' +
       '<p class="lbl2">مصنع البلاط</p>' +
       '<div class="fl"><span class="lbl">دوره في البلاط</span><div class="chips">' +
-      TILE_ROLES.map(function (r) { return '<button class="chip' + (r.id === w.defRole ? ' on' : '') + '" data-act="f-role" data-v="' + r.id + '">' + r.name + '</button>'; }).join('') +
+      WORKER_ROLES.map(function (r) { var cur = (w.defRole === 'gali' || w.defRole === 'taneem') ? 'mokashta' : w.defRole; return '<button class="chip' + (r.id === cur ? ' on' : '') + '" data-act="f-role" data-v="' + r.id + '">' + r.name + '</button>'; }).join('') +
       '</div></div>' +
       ((w.defRole === 'ardiya' || !w.defRole)
         ? '<label class="fl">بيخدم صانع مين؟ (لفرد الأرضية)<select id="f-serves"><option value="">—</option>' +
