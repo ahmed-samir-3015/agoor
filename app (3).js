@@ -1,0 +1,1935 @@
+/* أجور المصنع — التطبيق (النسخة ٢) */
+(function () {
+  'use strict';
+
+  var C = window.Calc;
+  var DEMO = /(\?|&)demo=1/.test(location.search);
+  var KEY = DEMO ? 'agoor_demo_v2' : 'agoor_v2';
+  var OLDKEY = DEMO ? 'agoor_demo_v1' : 'agoor_v1';
+
+  var TILE_ROLES = [
+    { id: 'bresta', name: 'بريستا' },
+    { id: 'makana', name: 'مكنة' },
+    { id: 'ardiya', name: 'أرضية' },
+    { id: 'gali', name: 'مقشطة جالي' },
+    { id: 'taneem', name: 'مقشطة تنعيم' }
+  ];
+  var ROLE_NAME = {};
+  TILE_ROLES.forEach(function (r) { ROLE_NAME[r.id] = r.name; });
+  var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية' };
+
+  /* ---------- الإعدادات والبيانات ---------- */
+  function defaultSettings() {
+    return {
+      factoryName: 'مصنع الأميرة',
+      tagline: 'بلاط الأول وانترلوك الحديث',
+      phone1: '01005675704',
+      phone2: '01113132151',
+      tileRates: { bresta: 0, makana: 0, ardiya: 0, gali: 0, taneem: 0 },
+      crews: [
+        { id: 'c1', name: 'طقم محمد شعبان', rate: 17, ownerId: null,
+          products: [{ id: 'p1', name: 'إنترلوك', rate: 17 }, { id: 'p2', name: 'بندورة', rate: 10 }] },
+        { id: 'c2', name: 'طقم عبده مناور', rate: 15, ownerId: null,
+          products: [{ id: 'p1', name: 'إنترلوك', rate: 15 }, { id: 'p2', name: 'بندورة', rate: 10 }] }
+      ],
+      truck: { driver: 300, worker: 250, trip: 250 },
+      takhleeRate: 300,
+      extraNames: ['رص بلاطات', 'خصم تالف', 'بدل سفر']
+    };
+  }
+  function emptyDB() {
+    return { v: SCHEMA, settings: defaultSettings(), workers: [], days: {}, advances: [], extras: [],
+             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [] };
+  }
+  function normalize(db) {
+    db.settings = db.settings || defaultSettings();
+    var d = defaultSettings();
+    Object.keys(d).forEach(function (k) { if (db.settings[k] === undefined) db.settings[k] = d[k]; });
+    db.workers = db.workers || []; db.days = db.days || {}; db.advances = db.advances || [];
+    db.extras = db.extras || []; db.oneoffs = db.oneoffs || []; db.overrides = db.overrides || {};
+    db.frozen = db.frozen || {}; db.rateHistory = db.rateHistory || {}; db.chargeWeek = db.chargeWeek || {};
+    db.factoryItems = db.factoryItems || [];
+    (db.settings.crews || []).forEach(function (c) {
+      if (c.ownerId === undefined) c.ownerId = null;
+      if (!c.products || !c.products.length) {
+        c.products = [{ id: 'p1', name: 'إنترلوك', rate: Number(c.rate || 0) },
+                      { id: 'p2', name: 'بندورة', rate: 10 }];
+      }
+    });
+    /* بيانات قديمة: أمتار الطقم كانت رقم واحد — بنحولها لأول منتج عشان تبان في الشاشة */
+    Object.keys(db.days || {}).forEach(function (dt) {
+      var cm = db.days[dt] && db.days[dt].crewMetres;
+      if (!cm) return;
+      Object.keys(cm).forEach(function (cid) {
+        var v = cm[cid];
+        if (v === null || v === undefined || typeof v === 'object') return;
+        var cr = (db.settings.crews || []).filter(function (c) { return c.id === cid; })[0];
+        var pid = (cr && cr.products && cr.products[0] && cr.products[0].id) || 'p1';
+        cm[cid] = {}; cm[cid][pid] = Number(v || 0);
+      });
+    });
+    return db;
+  }
+  /* تحويل بيانات النسخة القديمة: كل عامل كان في قسم واحد وكل يوم فيه حضور وأمتار */
+  function migrate(old) {
+    var db = emptyDB();
+    db.settings = Object.assign(defaultSettings(), old.settings || {});
+    if (!db.settings.tagline) db.settings.tagline = 'بلاط الأول وانترلوك الحديث';
+    db.workers = (old.workers || []).map(function (w) {
+      return {
+        id: w.id, name: w.name, active: w.active !== false,
+        defPlace: w.section || 'tile',
+        defRole: w.section === 'tile' ? (w.role || 'gali') : (w.section === 'truck' ? (w.role || 'driver') : null),
+        payType: w.payType || (w.section === 'truck' ? 'daily' : 'metre'),
+        rate: w.rate === undefined ? '' : w.rate, rateFrom: '2000-01-01',
+        crewId: w.crewId || null, shareType: w.shareType || 'pct', shareValue: w.shareValue === undefined ? '' : w.shareValue,
+        servesId: w.servesId || ''
+      };
+    });
+    var byId = {};
+    db.workers.forEach(function (w) { byId[w.id] = w; });
+    Object.keys(old.days || {}).forEach(function (dt) {
+      var od = old.days[dt] || {};
+      var nd = { entries: {}, crewMetres: od.crewMetres || {}, trips: od.trips || [] };
+      (od.present || []).forEach(function (wid) {
+        var w = byId[wid]; if (!w) return;
+        if (w.defPlace === 'tile') {
+          nd.entries[wid] = { place: 'tile', role: w.defRole || 'gali', metres: (od.tileMetres || {})[wid] === undefined ? '' : od.tileMetres[wid] };
+        } else if (w.defPlace === 'interlock') {
+          nd.entries[wid] = { place: 'interlock', crewId: w.crewId || null };
+        } else {
+          if (w.payType === 'trip') return;
+          nd.entries[wid] = { place: 'truck' };
+        }
+      });
+      db.days[dt] = nd;
+    });
+    db.advances = old.advances || [];
+    db.overrides = old.overrides || {};
+    db.frozen = old.frozen || {};
+    return db;
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        var from = Number(parsed.v || 1);
+        if (from > SCHEMA) { MIGRATE_FAIL = 'newer'; return parsed; }   /* بيانات من نسخة أحدث: مش بنكتب فوقها */
+        if (from < SCHEMA) {
+          var bak = 'agoor_backup_v' + from + '_' + Date.now();
+          try { localStorage.setItem(bak, raw); } catch (e) { }        /* نسخة من الشكل القديم قبل أي ترحيل */
+          var migrated = normalize(migrateDb(parsed, from));
+          localStorage.setItem(KEY, JSON.stringify(migrated));
+          LAST_BACKUP = bak;
+          return migrated;
+        }
+        return normalize(parsed);
+      }
+      var old = localStorage.getItem(OLDKEY);
+      if (old) {
+        try { localStorage.setItem('agoor_backup_v1_' + Date.now(), old); } catch (e) { }
+        var m = migrate(JSON.parse(old));
+        m.v = SCHEMA;
+        localStorage.setItem(KEY, JSON.stringify(m));
+        return m;
+      }
+    } catch (e) { console.warn(e); }
+    return DEMO ? demoDB() : emptyDB();
+  }
+  function save() {
+    if (MIGRATE_FAIL) { alert('البيانات اللي على الجهاز معمولة بنسخة أحدث من التطبيق. مش هكتب فوقها. نزّل نسخة احتياطية وحدّث التطبيق.'); return; }
+    try { localStorage.setItem(KEY, JSON.stringify(DB)); }
+    catch (e) { alert('مش قادر أحفظ البيانات على الجهاز. جرّب تفضّي مساحة.'); }
+    if (window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
+  }
+
+  var SCHEMA = 5;
+  var MIGRATE_FAIL = null;
+  /* ترحيل من نسخة لنسخة: بنزوّد الحقول الجديدة وبنسيب كل حاجة المستخدم كتبها زي ما هي */
+  var MIGRATIONS = {
+    3: function (db) {
+      (db.workers || []).forEach(function (w) {
+        if (w.defPlace === 'interlock' && (w.payType === 'metre' || !w.payType)) w.payType = 'share';
+        if (w.chargeTo === undefined) w.chargeTo = '';
+      });
+      (db.settings && db.settings.crews || []).forEach(function (c) { if (c.ownerId === undefined) c.ownerId = null; });
+      (db.oneoffs || []).forEach(function (o) { if (o.crewId === undefined) o.crewId = null; });
+      db.factoryItems = db.factoryItems || [];
+      db.chargeWeek = db.chargeWeek || {};
+      db.v = 3;
+      return db;
+    },
+    4: function (db) {
+      /* كل طقم بقى ليه منتجات بسعر متر لكل واحد، والأمتار القديمة تروح لأول منتج */
+      (db.settings && db.settings.crews || []).forEach(function (c) {
+        if (!c.products || !c.products.length) {
+          c.products = [{ id: 'p1', name: 'إنترلوك', rate: Number(c.rate || 0) },
+                        { id: 'p2', name: 'بندورة', rate: 10 }];
+        }
+      });
+      Object.keys(db.days || {}).forEach(function (dt) {
+        var cm = db.days[dt] && db.days[dt].crewMetres;
+        if (!cm) return;
+        Object.keys(cm).forEach(function (cid) {
+          var v = cm[cid];
+          if (v === null || v === undefined || typeof v !== 'object') {
+            cm[cid] = { p1: Number(v || 0) };
+          }
+        });
+      });
+      db.v = 4;
+      return db;
+    },
+    5: function (db) {
+      /* شغل البلاط بقى سطور: دور + أمتار + اللي اشتغلوا عليه (بدل خانة لكل عامل) */
+      C.migrateTileWork(db);
+      db.v = 5;
+      return db;
+    }
+  };
+  function migrateDb(raw, from) {
+    var db = raw;
+    for (var v = from + 1; v <= SCHEMA; v++) {
+      if (MIGRATIONS[v]) db = MIGRATIONS[v](db) || db;
+    }
+    db.v = SCHEMA;
+    return db;
+  }
+
+  var DB = load();
+  var S = { tab: 'day', date: C.todayStr(), entry: null, editing: null, pricesWeek: null };
+  var LAST_BACKUP = null;
+  if (C.parseYmd(S.date).getDay() === 5) S.date = C.addDays(S.date, -1);   /* الجمعة راحة */
+  var hashTab = (location.hash || '').replace('#', '');
+  if (hashTab === 'prices') S.tab = 'settings';
+  else if (['day', 'settle', 'workers', 'settings'].indexOf(hashTab) !== -1) S.tab = hashTab;
+
+  function uid(p) { return (p || 'w') + Math.random().toString(36).slice(2, 8); }
+  function workerById(id) { return DB.workers.filter(function (w) { return w.id === id; })[0]; }
+  function activeWorkers() { return DB.workers.filter(function (w) { return w.active !== false; }); }
+  function dayData(dateStr, create) {
+    if (!DB.days[dateStr] && !create) return null;
+    if (!DB.days[dateStr]) DB.days[dateStr] = { tileWork: [], entries: {}, crewMetres: {}, trips: [] };
+    var d = DB.days[dateStr];
+    d.entries = d.entries || {}; d.crewMetres = d.crewMetres || {}; d.trips = d.trips || []; d.tileWork = d.tileWork || [];
+    return d;
+  }
+  function crewById(id) { return (DB.settings.crews || []).filter(function (c) { return c.id === id; })[0]; }
+  /* طريقة حساب يوم العربية بتتسجل مع اليوم نفسه؛ لو اليوم قديم ومفيهوش تسجيل بنرجع لنوع العامل */
+  function truckPayMode(e, w) {
+    if (e && (e.pay === 'trip' || e.pay === 'daily')) return e.pay;
+    return (w && w.payType === 'trip') ? 'trip' : 'daily';
+  }
+  /* لما يتغيّر نوع عامل العربية، أيامه القديمة اللي متسجلش نوعها بتاخد النوع القديم */
+  function stampTruckDays(wid, mode) {
+    Object.keys(DB.days || {}).forEach(function (dt) {
+      var e = DB.days[dt] && DB.days[dt].entries && DB.days[dt].entries[wid];
+      if (e && e.place === 'truck' && !e.pay) e.pay = mode === 'trip' ? 'trip' : 'daily';
+    });
+  }
+  /* اختيار تحميل اليومية: طقم أو المصنع — لكل أسبوع */
+  function chargeSelect(wid, fallback) {
+    var ws = weekOfDate();
+    var ov = (DB.chargeWeek[ws] || {});
+    var w = workerById(wid);
+    var cur = ov[wid] !== undefined ? ov[wid] : (fallback || (w && w.chargeTo ? w.chargeTo : 'factory'));
+    var opts = '<option value="factory"' + (cur === 'factory' ? ' selected' : '') + '>على المصنع</option>';
+    (DB.settings.crews || []).forEach(function (c) {
+      opts += '<option value="' + c.id + '"' + (cur === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    });
+    return '<select class="chargeselect" data-act="charge-week" data-id="' + wid + '">' + opts + '</select>';
+  }
+
+  /* ---------- الأسعار بتاريخ سريان ---------- */
+  function currentRate(key) {
+    var s = DB.settings;
+    if (key.indexOf('tile.') === 0) return Number(s.tileRates[key.slice(5)] || 0);
+    if (key.indexOf('crew.') === 0) { var c = crewById(key.slice(5)); return c ? Number(c.rate || 0) : 0; }
+    if (key.indexOf('product.') === 0) {
+      var pp = key.split('.'); var cc0 = crewById(pp[1]);
+      var pr0 = cc0 && (cc0.products || []).filter(function (x) { return x.id === pp[2]; })[0];
+      return pr0 ? Number(pr0.rate || 0) : 0;
+    }
+    if (key === 'truck.driver') return Number(s.truck.driver || 0);
+    if (key === 'truck.worker') return Number(s.truck.worker || 0);
+    if (key === 'truck.trip') return Number(s.truck.trip || 0);
+    return 0;
+  }
+  function applyCurrent(key, value) {
+    var s = DB.settings;
+    if (key.indexOf('tile.') === 0) s.tileRates[key.slice(5)] = Number(value);
+    else if (key.indexOf('crew.') === 0) { var c = crewById(key.slice(5)); if (c) c.rate = Number(value); }
+    else if (key.indexOf('product.') === 0) {
+      var pp2 = key.split('.'); var cc1 = crewById(pp2[1]);
+      var pr1 = cc1 && (cc1.products || []).filter(function (x) { return x.id === pp2[2]; })[0];
+      if (pr1) pr1.rate = Number(value);
+    }
+    else if (key === 'truck.driver') s.truck.driver = Number(value);
+    else if (key === 'truck.worker') s.truck.worker = Number(value);
+    else if (key === 'truck.trip') s.truck.trip = Number(value);
+  }
+  /* تغيير سعر: بيتسجل بتاريخ الأسبوع اللي اتغيّر فيه، فالأسابيع القديمة تفضل بسعرها */
+  function setRate(key, value, weekStart) {
+    var h = DB.rateHistory[key];
+    if (!h || !h.length) { DB.rateHistory[key] = [{ from: '2000-01-01', value: currentRate(key) }]; h = DB.rateHistory[key]; }
+    var found = null;
+    h.forEach(function (e) { if (String(e.from) === String(weekStart)) found = e; });
+    if (found) found.value = Number(value);
+    else { h.push({ from: weekStart, value: Number(value) }); h.sort(function (a, b) { return String(a.from) < String(b.from) ? -1 : 1; }); }
+    applyCurrent(key, value);
+    save();
+  }
+  function rateSince(key) {
+    var h = DB.rateHistory[key];
+    if (!h || h.length < 2) return null;
+    var last = h[h.length - 1];
+    return last.from === '2000-01-01' ? null : last.from;
+  }
+
+  /* ---------- أدوات عرض ---------- */
+  function fmt(n) {
+    n = Number(n) || 0;
+    var neg = n < 0;
+    var a = Math.abs(Math.round(n * 100) / 100);
+    var s = Number.isInteger(a) ? String(a) : a.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+    var p = s.split('.');
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + p.join('.');
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function num(v) { return (v === null || v === undefined || v === '') ? '' : v; }
+  function money(n) { return fmt(n) + ' ج'; }
+  function weekOfDate() { return C.weekStartOf(S.date); }
+
+  var main = document.getElementById('main');
+
+  function render() {
+    document.getElementById('app').classList.toggle('is-demo', DEMO);
+    var bs = document.getElementById('brandsub');
+    if (bs) bs.textContent = DB.settings.factoryName || '';
+    document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
+    if (S.tab === 'day') renderDay();
+    else if (S.tab === 'settle') renderSettle();
+    else if (S.tab === 'workers') renderWorkers();
+    else renderSettings();
+  }
+  function weekNav(title) {
+    return '<div class="weeknav">' +
+      '<button class="navbtn" data-act="week" data-d="-7">‹</button>' +
+      '<div class="weektitle">' + title + '</div>' +
+      '<button class="navbtn" data-act="week" data-d="7">›</button></div>';
+  }
+
+  /* ---------- شاشة اليوم ---------- */
+  function renderDay() {
+    var ws = C.weekStartOf(S.date);
+    var days = C.workDays(ws);
+    var d = DB.days[S.date] || { tileWork: [], entries: {}, crewMetres: {}, trips: [] };
+    var rates = C.defaultRates(DB, ws);
+    var html = weekNav('أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
+
+    html += '<div class="daystrip">';
+    days.forEach(function (dt) {
+      var on = dt === S.date;
+      var dd = DB.days[dt];
+      var has = dd && (Object.keys(dd.entries || {}).length || Object.keys(dd.crewMetres || {}).length || (dd.trips || []).length || (dd.tileWork || []).length);
+      html += '<button class="daychip' + (on ? ' on' : '') + (has ? ' has' : '') + '" data-act="pick" data-date="' + dt + '">' +
+        '<span class="dn">' + C.dayName(dt) + '</span><span class="dd">' + C.parseYmd(dt).getDate() + '</span></button>';
+    });
+    html += '</div>';
+
+    if (!DB.workers.length) {
+      html += '<section class="card onboard"><h2>ابدأ من هنا</h2><ol>' +
+        '<li>اكتب أسعار الشغل من شاشة <b>الأسعار</b>: بريستا، مكنة، أرضية، مقشطة جالي، تنعيم، وأسعار الأطقم والنقلة.</li>' +
+        '<li>ضيف العمال من شاشة <b>العمال</b> — مرة واحدة بس.</li>' +
+        '<li>كل يوم: سجّل مين اشتغل، وفين، وعمل كام.</li>' +
+        '<li>يوم الخميس: افتح <b>الحساب</b> واطبع كشف الأسبوع.</li>' +
+        '</ol><div class="obbtns"><button class="btn primary" data-act="tab" data-tab="prices">الأسعار</button>' +
+        '<button class="btn" data-act="tab" data-tab="workers">العمال</button></div></section>';
+      main.innerHTML = html + '<div class="spacer"></div>';
+      return;
+    }
+
+    var ids = Object.keys(d.entries || {});
+    var tw = d.tileWork || [];
+    var tileTotal = 0;
+    tw.forEach(function (rec) { tileTotal += tileRecordInfo(rec, rates, ws).total; });
+    var todayTotal = tileTotal;
+    ids.forEach(function (wid) {
+      var e = d.entries[wid], w = workerById(wid);
+      if (!w || !e) return;
+      if (e.place === 'interlock' && w.payType === 'daily') todayTotal += C.crewWage(DB, w, ws);
+      else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
+    });
+    (d.trips || []).forEach(function (tr) { todayTotal += Number(tr.amount || 0); });
+
+    html += '<section class="card"><header class="cardhead"><h2>الشغل النهاردة</h2><span class="hint">' + (todayTotal ? money(todayTotal) : C.dayName(S.date) + ' ' + C.shortDate(S.date)) + '</span></header>';
+    if (!ids.length && !tw.length) html += '<p class="empty">لسه مفيش حد متسجل النهاردة. دوس «＋ سجّل عامل» أو «＋ سجل شغل بلاط».</p>';
+    tw.forEach(function (rec) {
+      var info = tileRecordInfo(rec, rates, ws);
+      html += '<div class="prow on">' +
+        '<button class="who" data-act="edit-tilework" data-id="' + rec.id + '"><span class="nm">' + info.who + '</span>' +
+        '<span class="tag">' + esc(PLACE.tile + ' · ' + (ROLE_NAME[rec.role] || '') + (info.sub ? ' · ' + info.sub : '')) + '</span></button>' +
+        '<span class="inherited">' + fmt(rec.metres || 0) + ' م</span>' +
+        '<span class="amt">' + (info.total ? fmt(info.total) + ' ج' : '') + '</span>' +
+        '<button class="del" data-act="del-tilework" data-id="' + rec.id + '">حذف</button></div>';
+    });
+    ids.forEach(function (wid) {
+      var e = d.entries[wid], w = workerById(wid);
+      if (!w || !e) return;
+      var tag = PLACE[e.place] || '';
+      if (e.place === 'interlock') { var cc = crewById(e.crewId || w.crewId); tag += cc ? ' · ' + cc.name : ''; }
+      if (e.place === 'truck') tag += truckPayMode(e, w) === 'trip' ? ' · نقلة' : ' · يومية';
+      var amount = 0, extra = '';
+      if (e.place === 'interlock') {
+        if (e.takhlee) { extra = 'تخليع'; amount = Number(e.rate || 0); }
+        else if (w.payType === 'daily') amount = C.crewWage(DB, w, ws);
+        else if (w.payType === 'covered') extra = 'بيتقاضى من المسؤول';
+        else if (w.payType === 'owner') extra = 'مسؤول الطقم';
+        else extra = 'على شير الطقم';
+      }
+      else if (e.place === 'truck') { var tpm = truckPayMode(e, w); amount = tpm === 'trip' ? 0 : C.rateFor(w, rates, 'driver', ws); if (tpm === 'trip') extra = 'بالنقلات'; }
+      html += '<div class="prow on">' +
+        '<button class="who" data-act="edit-entry" data-id="' + wid + '"><span class="nm">' + esc(w.name) + '</span><span class="tag">' + esc(tag) + '</span></button>' +
+        (extra ? '<span class="inherited">' + esc(extra) + '</span>' : '') +
+        '<span class="amt">' + (amount ? fmt(amount) + ' ج' : '') + '</span>' +
+        '<button class="del" data-act="del-entry" data-id="' + wid + '">حذف</button></div>';
+    });
+    html += '<div class="actions2"><button class="btn primary" data-act="add-entry">＋ سجّل عامل</button>' +
+      '<button class="btn" data-act="add-tilework">＋ شغل بلاط</button>' +
+      '<button class="btn" data-act="copy-yesterday">زي امبارح</button>' +
+      '<button class="btn" data-act="add-advance">＋ سلفة</button></div>';
+    if (ids.length || tw.length) html += '<p class="note">دوس على اسم العامل تغيّر مكانه، ودوس على سطر البلاط تعدّل الأمتار أو اللي اشتغلوا عليه.</p>';
+    html += '</section>';
+
+    /* أمتار البلاط: كل دور سطر لوحده */
+    html += '<section class="card"><header class="cardhead"><h2>أمتار البلاط</h2><span class="hint">' + (tileTotal ? money(tileTotal) : 'ج/م') + '</span></header>';
+    if (!tw.length) html += '<p class="empty">مفيش شغل بلاط متسجل النهاردة. دوس «＋ سجل شغل بلاط».</p>';
+    tw.forEach(function (rec) {
+      var info = tileRecordInfo(rec, rates, ws);
+      html += '<div class="twblock"><div class="twrow">' +
+        '<label>' + esc(ROLE_NAME[rec.role] || '') + ' <small>' + fmt(rates.tile[rec.role] || 0) + ' ج/م</small></label>' +
+        '<input class="mini" type="number" inputmode="decimal" data-act="tilework-metres" data-id="' + rec.id + '" value="' + num(rec.metres) + '" placeholder="0">' +
+        '<span class="amt">' + fmt(info.total) + ' ج</span>' +
+        '<button class="del" data-act="del-tilework" data-id="' + rec.id + '">حذف</button></div>' +
+        '<div class="twwho">' + info.who + (info.sub ? ' · ' + esc(info.sub) : '') + '</div></div>';
+    });
+    html += '<button class="btn wide" data-act="add-tilework">＋ سجل شغل بلاط</button>' +
+      '<p class="note">كل دور في سطر لوحده: لو العامل عمل مقشطة جالي وتنعيم في نفس اليوم، سجّله سطرين. ولو اتنين شغالين على نفس الأمتار، ضيفهم في نفس السطر والأمتار تتقسم بينهم.</p></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>أمتار أطقم الانترلوك</h2></header>';
+    if (!(DB.settings.crews || []).length) html += '<p class="empty">ضيف الأطقم من شاشة الأسعار.</p>';
+    (DB.settings.crews || []).forEach(function (c) {
+      var cm = (d.crewMetres || {})[c.id] || {};
+      var prods = (c.products && c.products.length) ? c.products : [{ id: 'p1', name: 'إنترلوك', rate: Number(c.rate || 0) }];
+      html += '<div class="crewblock"><div class="crewname">' + esc(c.name) + '</div>';
+      var tot = 0;
+      prods.forEach(function (pr) {
+        var m = cm[pr.id];
+        var rt = ((rates.crews || {})[c.id] || {})[pr.id];
+        if (rt === undefined) rt = Number(pr.rate || 0);
+        tot += (Number(m) || 0) * Number(rt);
+        html += '<div class="crewrow"><label>' + esc(pr.name) + ' <small>' + fmt(rt) + ' ج/م</small></label>' +
+          '<input type="number" inputmode="decimal" data-act="crew-metres" data-crew="' + c.id + '" data-prod="' + pr.id + '" value="' + num(m) + '" placeholder="0">' +
+          '<span class="amt">' + fmt((Number(m) || 0) * Number(rt)) + ' ج</span></div>';
+      });
+      html += '<div class="crewsum">إجمالي الطقم <b>' + fmt(tot) + ' ج</b></div></div>';
+    });
+    html += '<p class="note">أمتار كل منتج تتكتب لوحدها، والإجمالي بيتحسب بسعر كل منتج، والفلوس بتتقسم على شير الأعضاء يوم الحساب.</p></section>';
+
+    var trips = d.trips || [];
+    html += '<section class="card"><header class="cardhead"><h2>نقلات العربية</h2><span class="hint">' + money(trips.reduce(function (s, t) { return s + Number(t.amount || 0); }, 0)) + '</span></header>';
+    if (!trips.length) html += '<p class="empty">مفيش نقلات النهاردة. دوس «＋ نقلة» وسجّل اللي نقلوا.</p>';
+    trips.forEach(function (tr, idx) {
+      var men = tr.workerIds || [];
+      html += '<div class="trip"><div class="triprow"><span class="tn">نقلة ' + (idx + 1) + '</span>' +
+        '<input class="mini" type="number" inputmode="decimal" data-act="trip-amount" data-id="' + tr.id + '" value="' + num(tr.amount) + '" placeholder="' + fmt(rates.truck.trip) + '">' +
+        '<span class="amt">' + fmt(men.length ? Number(tr.amount || 0) / men.length : 0) + ' ج للفرد</span>' +
+        '<button class="del" data-act="del-trip" data-id="' + tr.id + '">حذف</button></div><div class="chips">';
+      /* أي عامل ممكن ياخد نقلة — حتى لو أساسه بلاط أو إنترلوك */
+      activeWorkers().slice().sort(function (a, b) {
+        var at = (a.payType === 'trip' || men.indexOf(a.id) !== -1) ? 0 : 1;
+        var bt = (b.payType === 'trip' || men.indexOf(b.id) !== -1) ? 0 : 1;
+        if (at !== bt) return at - bt;
+        return a.name.localeCompare(b.name, 'ar');
+      }).forEach(function (w) {
+        html += '<button class="chip' + (men.indexOf(w.id) !== -1 ? ' on' : '') + '" data-act="trip-man" data-id="' + tr.id + '" data-w="' + w.id + '">' + esc(w.name) + '</button>';
+      });
+      html += '</div></div>';
+    });
+    html += '<button class="btn wide" data-act="add-trip">＋ نقلة</button></section>';
+
+    var todays = DB.advances.filter(function (a) { return a.date === S.date; });
+    html += '<section class="card"><header class="cardhead"><h2>مصاريف اليوم</h2><span class="hint">' + money(todays.reduce(function (s, a) { return s + Number(a.amount || 0); }, 0)) + '</span></header>';
+    if (!todays.length) html += '<p class="empty">مفيش مصاريف النهاردة.</p>';
+    todays.forEach(function (a) {
+      var w = workerById(a.workerId);
+      html += '<div class="advrow"><span>' + esc(w ? w.name : '—') + '</span><b>' + fmt(a.amount) + ' ج</b>' +
+        '<button class="del" data-act="del-advance" data-id="' + a.id + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="add-advance">＋ مصاريف لعامل</button></section>';
+
+    var one = DB.oneoffs.filter(function (o) { return o.date === S.date; });
+    html += '<section class="card"><header class="cardhead"><h2>عمال اليوم الواحد</h2><span class="hint">' + money(one.reduce(function (s, o) { return s + Number(o.amount || 0); }, 0)) + '</span></header>';
+    if (!one.length) html += '<p class="empty">لو حد اشتغل يوم واحد بس (تنضيف، تكسير، أي شغل عارض) سجّله هنا.</p>';
+    one.forEach(function (o) {
+      html += '<div class="advrow"><span>' + esc(o.name) + '</span><b>' + fmt(o.amount) + ' ج</b>' +
+        '<button class="del" data-act="del-oneoff" data-id="' + o.id + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="add-oneoff">＋ عامل يوم</button></section>';
+
+    html += '<div class="spacer"></div>';
+    main.innerHTML = html;
+  }
+
+  /* ---------- شغل البلاط في اليوم ---------- */
+  /* معلومات سطر شغل بلاط: مين اشتغل، الأمتار لكل واحد، والإجمالي */
+  function tileRecordInfo(rec, rates, ws) {
+    var ids = (rec.workers || []).filter(function (id) { return !!workerById(id); });
+    var m = (rec.metres === null || rec.metres === undefined || rec.metres === '') ? 0 : Number(rec.metres);
+    if (!isFinite(m)) m = 0;
+    var helpers = ids.filter(function (id) {
+      var hw = workerById(id);
+      return hw && hw.servesId && ids.indexOf(hw.servesId) !== -1;
+    });
+    var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
+    var shares = (rec.split === 'full') ? null : C.splitEven(m, sharers.length);
+    var each = (rec.split === 'full') ? m : (shares.length ? shares[0] : m);
+    var total = 0;
+    var parts = ids.map(function (id) {
+      var w = workerById(id);
+      var isHelper = helpers.indexOf(id) !== -1;
+      var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
+      var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
+      var amt = C.R(mm * C.rateFor(w, rates, role, ws));
+      total += amt;
+      return { name: w.name, helper: isHelper, metres: mm, amount: amt };
+    });
+    var names = parts.map(function (p) { return esc(p.name) + (p.helper ? ' (أرضية)' : ''); });
+    var sub = '';
+    if (ids.length > 1) {
+      /* نصيب كل واحد من الأمتار والفلوس — بشكل صريح */
+      var metresBit = (rec.split === 'full') ? ('كل واحد ' + fmt(m) + ' م') : (fmt(C.R(each)) + ' م لكل واحد');
+      var sameMoney = parts.every(function (p) { return Math.abs(p.amount - parts[0].amount) < 0.005; });
+      var moneyBit = sameMoney ? (fmt(parts[0].amount) + ' ج لكل واحد')
+        : parts.map(function (p) { return esc(p.name) + ' ' + fmt(p.amount) + ' ج'; }).join(' · ');
+      sub = metresBit + ' · ' + moneyBit;
+    }
+    return { ids: ids, total: C.R(total), who: names.length ? names.join(' + ') : 'مفيش حد', sub: sub };
+  }
+
+  function openTileSheet(recId, workerId) {
+    var d = dayData(S.date, true);
+    var rec = recId ? (d.tileWork || []).filter(function (r) { return r.id === recId; })[0] : null;
+    var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    if (!list.length) { alert('ضيف العمال الأول من شاشة العمال.'); return; }
+    var curId = recId || null;
+    var st = S.tw;
+    var useDraft = !!(st && st.recId === curId);
+    var wid = workerId || (useDraft && st.workerId) || (rec && (rec.workers || [])[0]) || list[0].id;
+    var w = workerById(wid);
+    if (!w) { wid = list[0].id; w = workerById(wid); }
+    var role = useDraft ? st.role : ((rec && rec.role) || w.defRole || 'gali');
+    var metres = useDraft ? st.metres : (rec ? rec.metres : '');
+    var partners = (useDraft ? (st.partners || []) : (rec ? (rec.workers || []).slice(1) : [])) || [];
+    var split = (useDraft ? st.split : (rec && rec.split)) || 'half';
+    partners = partners.filter(function (id) { return id !== wid && workerById(id); });
+    S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split };
+    var rates = C.defaultRates(DB, weekOfDate());
+    var others = list.filter(function (x) { return x.id !== wid; });
+    var html = '<div class="sheet"><h2>' + (rec ? 'تعديل شغل البلاط' : 'شغل البلاط') + '</h2>' +
+      '<label class="fl">العامل<select id="tw-worker">' +
+      list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
+      '</select></label>' +
+      '<div class="fl"><span class="lbl">الدور</span><div class="chips">' +
+      TILE_ROLES.map(function (r) { return '<button class="chip' + (r.id === role ? ' on' : '') + '" data-act="tw-role" data-v="' + r.id + '">' + r.name + '</button>'; }).join('') +
+      '</div></div>' +
+      '<label class="fl">الأمتار<input id="tw-metres" type="number" inputmode="decimal" value="' + num(metres) + '" placeholder="0"></label>' +
+      '<p class="note">سعر المتر: ' + fmt(rates.tile[role] || 0) + ' ج' + (w.servesId ? ' · ' + esc(w.name) + ' بياخد أمتار ' + esc((workerById(w.servesId) || {}).name || '') : '') + '</p>' +
+      '<div class="fl"><span class="lbl">اشتغل معاه حد تاني على نفس الأمتار؟</span><div class="chips">' +
+      others.map(function (x) {
+        return '<button class="chip' + (partners.indexOf(x.id) !== -1 ? ' on' : '') + '" data-act="tw-partner" data-v="' + x.id + '">' + esc(x.name) + '</button>';
+      }).join('') + '</div></div>' +
+      (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
+        '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
+        '<button class="chip' + (split === 'full' ? ' on' : '') + '" data-act="tw-split" data-v="full">كل واحد ياخد الأمتار كاملة</button>' +
+        '</div></div>' : '') +
+      '<div class="sheet-actions">' +
+      (rec ? '<button class="btn danger" data-act="del-tilework" data-id="' + rec.id + '">حذف</button>' : '') +
+      '<button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-tilework">حفظ</button></div></div>';
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById('tw-metres'); if (el && !el.value) el.focus(); }, 80);
+  }
+
+  function readTileForm() {
+    var st = S.tw || {};
+    var sel = document.getElementById('tw-worker');
+    var mEl = document.getElementById('tw-metres');
+    if (sel) st.workerId = sel.value;
+    if (mEl) st.metres = mEl.value;
+    S.tw = st;
+    return st;
+  }
+
+  function saveTileWork() {
+    var st = readTileForm(); if (!st) return;
+    var d = dayData(S.date, true);
+    var workers = [st.workerId].concat((st.partners || []));
+    workers = workers.filter(function (id, i) { return workerById(id) && workers.indexOf(id) === i; });
+    if (!workers.length) { alert('اختار العامل'); return; }
+    if (st.recId) {
+      var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
+      if (rec) { rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; }
+    } else {
+      d.tileWork.push({ id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: st.split });
+    }
+    save(); S.tw = null; closeModal(); render();
+  }
+
+  /* ---------- تسجيل عامل في اليوم ---------- */
+  function openEntry(workerId) {
+    var d = dayData(S.date, true);
+    var existing = workerId ? d.entries[workerId] : null;
+    var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    if (!list.length) { alert('ضيف العمال الأول من شاشة العمال.'); return; }
+    var wid = workerId || list[0].id;
+    var w = workerById(wid);
+    var st = (S.entry && S.entry.workerId === wid) ? S.entry : null;
+    var place = st ? st.place : (existing ? existing.place : (w.defPlace || 'tile'));
+    var role = st ? st.role : ((existing && existing.role) || w.defRole || 'gali');
+    var crewId = (st && st.crewId) || (existing && existing.crewId) || w.crewId || ((DB.settings.crews[0] || {}).id);
+    if (place === 'tile') { S.tw = null; openTileSheet(null, wid); return; }
+    var rates = C.defaultRates(DB, weekOfDate());
+    var takhlee = !!((S.entry && S.entry.takhlee) || (existing && existing.takhlee));
+    var tRate = (S.entry && S.entry.rate !== undefined && S.entry.rate !== '') ? S.entry.rate
+      : ((existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300));
+    var payMode = (st && (st.pay === 'trip' || st.pay === 'daily')) ? st.pay : truckPayMode(existing, w);
+    S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode };
+    /* تحميل يومية الإنترلوك: طقم معيّن ولا المصنع — بيتسجل للأسبوع كله */
+    var chargeCur = 'factory';
+    if (place === 'interlock') {
+      var covNow = (DB.chargeWeek[weekOfDate()] || {})[wid];
+      chargeCur = (covNow !== undefined && covNow !== null && covNow !== '') ? covNow
+        : (w.chargeTo || crewId || w.crewId || 'factory');
+      if (!chargeCur) chargeCur = 'factory';
+    }
+
+    var html = '<div class="sheet"><h2>' + (existing ? 'تعديل شغل اليوم' : 'تسجيل شغل اليوم') + '</h2>' +
+      '<label class="fl">العامل<select id="e-worker">' +
+      list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
+      '</select></label>' +
+      '<div class="fl"><span class="lbl">اشتغل فين؟</span><div class="chips">' +
+      ['tile', 'interlock', 'truck'].map(function (p) {
+        return '<button class="chip' + (p === place ? ' on' : '') + '" data-act="entry-place" data-v="' + p + '">' + PLACE[p] + '</button>';
+      }).join('') + '</div></div>';
+
+    if (place === 'interlock') {
+      html += '<div class="fl"><span class="lbl">الطقم</span><div class="chips">' +
+        (DB.settings.crews || []).map(function (c) {
+          return '<button class="chip' + (c.id === crewId ? ' on' : '') + '" data-act="entry-crew" data-v="' + c.id + '">' + esc(c.name) + '</button>';
+        }).join('') + '</div></div>' +
+        '<div class="fl"><span class="lbl">اليوم ده كان إيه؟</span><div class="chips">' +
+        '<button class="chip' + (takhlee ? '' : ' on') + '" data-act="entry-takhlee" data-v="0">شغل عادي</button>' +
+        '<button class="chip' + (takhlee ? ' on' : '') + '" data-act="entry-takhlee" data-v="1">تخليع</button>' +
+        '</div></div>' +
+        (takhlee ? '<label class="fl">يومية التخليع النهاردة<input id="e-trate" type="number" inputmode="decimal" value="' + num(tRate) + '" placeholder="300"></label>' +
+          '<p class="note">التخليع بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار النهاردة.</p>'
+        : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>') +
+        ((w.payType === 'daily' || takhlee)
+          ? '<div class="fl"><span class="lbl">يوميته بتتحمّل على</span><div class="chips">' +
+            (DB.settings.crews || []).map(function (c) {
+              return '<button class="chip' + (chargeCur === c.id ? ' on' : '') + '" data-act="entry-charge" data-v="' + c.id + '">' + esc(c.name) + '</button>';
+            }).join('') +
+            '<button class="chip' + (chargeCur === 'factory' ? ' on' : '') + '" data-act="entry-charge" data-v="factory">على المصنع</button>' +
+            '</div></div>' +
+            '<p class="note">اليومية بتتخصم من إجمالي الطقم اللي تختاره، والباقي بيروح لمسؤول الطقم. الاختيار ده للأسبوع كله.</p>'
+          : '');
+    } else {
+      html += '<div class="fl"><span class="lbl">الحساب</span><div class="chips">' +
+        '<button class="chip' + (payMode !== 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="daily">سواق — يومية ' + fmt(rates.truck.driver) + ' ج</button>' +
+        '<button class="chip' + (payMode === 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="trip">عامل — بالنقلة</button>' +
+        '</div></div><p class="note">العامل بالنقلة مش محتاج تسجيل هنا، بيتحسب من «نقلات العربية» تحت. الاختيار ده لليوم ده بس، ونوع العامل في «العمال» ما بيتغيرش.</p>';
+    }
+
+    html += '<div class="sheet-actions">' +
+      (existing ? '<button class="btn danger" data-act="del-entry" data-id="' + wid + '">حذف</button>' : '') +
+      '<button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-entry">حفظ</button></div></div>';
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById('e-metres'); if (el && !el.value) el.focus(); }, 80);
+  }
+
+  function saveEntry() {
+    var st = S.entry; if (!st) return;
+    var d = dayData(S.date, true);
+    var sel = document.getElementById('e-worker');
+    var wid = sel ? sel.value : st.workerId;
+    var w = workerById(wid);
+    if (!w) return;
+    d.entries[wid] = { place: st.place };
+    if (st.place === 'truck') d.entries[wid].pay = (st.pay === 'trip') ? 'trip' : 'daily';
+    if (st.place === 'interlock') {
+      d.entries[wid].crewId = st.crewId || w.crewId || null;
+      if (st.takhlee) {
+        var tr = document.getElementById('e-trate');
+        d.entries[wid].takhlee = true;
+        d.entries[wid].rate = tr ? Number(tr.value || 0) : Number(st.rate || 0);
+      }
+    }
+    save(); S.entry = null; closeModal(); render();
+  }
+
+  /* نسخ شغل اليوم اللي قبله */
+  function copyYesterday() {
+    var prev = C.addDays(S.date, -1);
+    var pd = DB.days[prev];
+    if (!pd) { alert('مفيش شغل مسجّل يوم ' + C.dayName(prev) + '.'); return; }
+    var d = dayData(S.date, true);
+    var n = 0;
+    Object.keys(pd.entries || {}).forEach(function (wid) {
+      if (d.entries[wid]) return;
+      d.entries[wid] = JSON.parse(JSON.stringify(pd.entries[wid]));
+      n++;
+    });
+    Object.keys(pd.crewMetres || {}).forEach(function (cid) {
+      if (d.crewMetres[cid] === undefined || d.crewMetres[cid] === '') d.crewMetres[cid] = JSON.parse(JSON.stringify(pd.crewMetres[cid]));
+    });
+    (pd.tileWork || []).forEach(function (rec) {
+      d.tileWork.push({ id: uid('tw'), role: rec.role, metres: rec.metres, workers: (rec.workers || []).slice(), split: rec.split });
+      n++;
+    });
+    if (!n) { alert('كل العمال متسجلين خلاص النهاردة.'); return; }
+    save(); render();
+  }
+
+  // Report-only balances; computeWeek and all saved entries stay unchanged.
+  function reportTotals(week) {
+    var t = week.totals;
+    t.workerGross = week.list.reduce(function (sum, r) { return C.R(sum + r.gross); }, 0);
+    t.workerNet = t.net;
+    t.workerPayable = week.list.reduce(function (sum, r) { return C.R(sum + Math.max(0, r.net)); }, 0);
+    t.wagesGross = C.R(t.workerGross + t.oneoffs);
+    t.wagesPayable = C.R(t.workerPayable + t.oneoffs);
+    t.weekGross = C.R(t.wagesGross + t.factoryItems);
+    t.weekNet = C.R(t.weekGross - t.advances - t.carriedIn);
+  }
+
+  var payrollReportStyle = document.createElement('style');
+  payrollReportStyle.textContent = [
+    '.totals .tbox:nth-child(3){grid-column:1/-1}',
+    '.grand .gline{gap:12px}',
+    '.grand .gline b{white-space:nowrap}',
+    '.tbl tr.total td{font-weight:800;background:#f7f2fc}',
+    '.psum.psum-audit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;break-inside:avoid}',
+    '.psum-audit b{white-space:nowrap}',
+    '.psum-audit .pnet{background:#f7f2fc}'
+  ].join('');
+  document.head.appendChild(payrollReportStyle);
+
+  /* ---------- شاشة الحساب ---------- */
+  function renderSettle() {
+    var ws = C.weekStartOf(S.date);
+    freezePastWeek(ws);
+    var w = C.computeWeek(DB, ws);
+    reportTotals(w);
+    var html = weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
+    html += '<div class="topactions"><button class="btn primary wide" data-act="print">طباعة كشف الأسبوع / PDF</button></div>';
+
+    html += '<div class="totals">' +
+      '<div class="tbox"><span>إجمالي الأجور قبل السلف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
+      '<div class="tbox"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
+      '<div class="tbox"><span>صافي حساب الأسبوع (شامل بنود المصنع)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      '<div class="tbox net"><span>مستحق للعمال (شامل عمال اليوم الواحد)</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>';
+
+    /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
+    var sm = C.weekSummary(DB, ws);
+    var roleBits = TILE_ROLES.filter(function (r) { return sm.tileByRole[r.id]; })
+      .map(function (r) { return r.name + ' ' + fmt(sm.tileByRole[r.id]) + ' م'; }).join(' · ');
+    var prodBits = [];
+    Object.keys(sm.interlockByProduct).forEach(function (k) {
+      var pp = k.split('|');
+      var cc = crewById(pp[0]);
+      var pr = cc && (cc.products || []).filter(function (x) { return x.id === pp[1]; })[0];
+      prodBits.push((cc ? cc.name : 'طقم') + (pr ? ' — ' + pr.name : '') + ' ' + fmt(sm.interlockByProduct[k]) + ' م');
+    });
+    var expBits = ['سلف ' + money(sm.advances)];
+    if (sm.oneoffs) expBits.push('عمال يوم ' + money(sm.oneoffs));
+    if (sm.factoryExpense) expBits.push('بنود مصنع ' + money(sm.factoryExpense));
+    html += '<section class="card summarycard"><header class="cardhead"><h2>حصيلة الأسبوع</h2><span class="hint">للعرض فقط</span></header>' +
+      '<p class="note">أرقام للمتابعة بس — مش مبلغ صرف، ومش داخلة في أي حساب أجور ولا خصم.</p>' +
+      '<div class="advrow"><span>أمتار البلاط' + (roleBits ? ' <small>' + esc(roleBits) + '</small>' : '') + '</span><b>' + fmt(sm.tileMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>أمتار الإنترلوك' + (prodBits.length ? ' <small>' + esc(prodBits.join(' · ')) + '</small>' : '') + '</span><b>' + fmt(sm.interlockMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>نقلات العربية</span><b>' + fmt(sm.trips) + ' نقلة · ' + money(sm.tripAmount) + '</b></div>' +
+      '<div class="advrow sumtotal"><span>إجمالي الأمتار (بلاط + إنترلوك)</span><b>' + fmt(sm.totalMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>مصاريف مسجلة في الأسبوع</span><b>' + money(sm.expenses) + '</b></div>' +
+      '<p class="note">' + esc(expBits.join(' · ')) + '.</p></section>';
+
+    /* البلاط */
+    var tileRows = w.list.filter(function (r) { return r.tileAmt !== 0; });
+    if (tileRows.length) {
+      html += '<section class="card"><header class="cardhead"><h2>مصنع البلاط</h2><span class="hint">' + money(w.totals.tile) + '</span></header>';
+      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الأمتار</th><th>الإجمالي</th></tr></thead><tbody>';
+      tileRows.forEach(function (r) {
+        var mine = w.lines.tile.filter(function (l) { return l.workerId === r.id; });
+        var parts = {};
+        mine.forEach(function (l) { parts[l.role] = (parts[l.role] || 0) + l.metres; });
+        var detail = Object.keys(parts).map(function (k) { return ROLE_NAME[k] + ' ' + fmt(parts[k]) + ' م'; }).join(' · ');
+        html += '<tr><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + r.id + '">' + esc(r.name) + '</button><small>' + esc(detail) + '</small></td>' +
+          '<td>' + fmt(r.tileMetres) + '</td><td class="netcell">' + fmt(r.tileAmt) + '</td></tr>';
+      });
+      html += '</tbody></table></section>';
+    }
+
+    /* الانترلوك */
+    var crewIds = Object.keys(w.crews).filter(function (cid) { return w.crews[cid].metres || w.crews[cid].members.length || w.crews[cid].extras; });
+    var dailyInter = w.list.filter(function (r) { return r.interDaily !== 0; });
+    if (crewIds.length || dailyInter.length) {
+      html += '<section class="card"><header class="cardhead"><h2>مصنع الانترلوك</h2><span class="hint">' + money(w.totals.interlock) + '</span></header>';
+      crewIds.forEach(function (cid) {
+        var c = w.crews[cid];
+        var diff = C.R(c.remainder - c.assigned);
+        html += '<div class="crewbox"><div class="crewtop"><span class="nm">' + esc(c.name) + '</span>' +
+          '<span class="tag">' + fmt(c.metres) + ' م · ' + fmt(c.total) + ' ج</span></div>';
+        html += '<div class="crewcalc">' +
+          (c.products || []).map(function (pr) {
+            return '<div class="cline"><span>' + esc(pr.name) + ' ' + fmt(pr.metres) + ' م × ' + fmt(pr.rate) + '</span><b>' + fmt(pr.amount) + ' ج</b></div>';
+          }).join('') +
+          '<div class="cline"><span>إجمالي الطقم</span><b>' + fmt(c.total) + ' ج</b></div>' +
+          (c.dailyWages ? '<div class="cline"><span>− يوميات ' + c.dailyLines.length + ' عضو</span><b>' + fmt(c.dailyWages) + ' ج</b></div>' : '') +
+          (c.outsideWages ? '<div class="cline"><span>− عمال من بره الطقم</span><b>' + fmt(c.outsideWages) + ' ج</b></div>' : '') +
+          '<div class="cline tot"><span>= الباقي</span><b>' + fmt(c.remainder) + ' ج</b></div>' +
+          (c.split === 'owner' ? '<div class="cline owner"><span>بياخده ' + esc(c.ownerName || 'مسؤول الطقم') + '</span><b>' + fmt(c.ownerTake) + ' ج</b></div>' : '') +
+          (c.split === 'none' ? '<div class="cline"><span class="warn">مفيش مسؤول ولا حد على شير — حدّدهم من بيانات العمال</span><b></b></div>' : '') +
+          (Math.abs(diff) > 0.5 ? '<div class="cline"><span class="warn">فرق مش موزّع</span><b>' + fmt(diff) + ' ج</b></div>' : '') +
+          '</div>';
+        if (c.dailyLines.length) {
+          html += '<table class="tbl tight"><thead><tr><th>على يومية</th><th>الأيام</th><th>اليومية</th><th>الإجمالي</th></tr></thead><tbody>';
+          c.dailyLines.forEach(function (m) {
+            html += '<tr><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + m.id + '">' + esc(m.name) + '</button>' +
+              (m.kind === 'takhlee' ? '<small class="takhleebadge">تخليع</small>' : '') +
+              '<small>' + chargeSelect(m.id, m.charge) + '</small></td>' +
+              '<td>' + m.days + '</td><td>' + fmt(m.rate) + '</td><td class="netcell">' + fmt(m.amount) + '</td></tr>';
+          });
+          html += '</tbody></table>';
+        }
+        if (c.shareLines.length) {
+          html += '<table class="tbl tight"><thead><tr><th>على شير</th><th>نصيبه</th><th>الأيام</th><th>الصافي</th></tr></thead><tbody>';
+          c.shareLines.forEach(function (m) {
+            var r = w.rows[m.id];
+            html += '<tr' + (m.present ? '' : ' class="absent"') + '><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + m.id + '">' + esc(m.name) + '</button>' +
+              '<small>' + (m.hasShare ? (m.shareType === 'amount' ? 'مبلغ ثابت' : fmt(m.shareValue) + '٪') : (c.split === 'equal' ? 'بالتساوي' : 'بدون شير')) + '</small></td>' +
+              '<td class="netcell">' + (m.present ? fmt(m.share) : '—') + '</td><td>' + m.days + '</td>' +
+              '<td class="netcell">' + fmt(r ? r.net : 0) +
+                (r && r.interDaily ? '<small class="xshare">يوميات ' + fmt(r.interDaily) + '</small>' : '') +
+                (r && r.crewExtras ? '<small class="xshare">بند ' + fmt(r.crewExtras) + '</small>' : '') +
+                (r && r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
+          });
+          html += '</tbody></table>';
+        }
+        if (c.coveredLines.length) {
+          html += '<div class="advrow"><span>بيتقاضوا من المسؤول <small>' + c.coveredLines.map(function (m) { return esc(m.name); }).join(' · ') + '</small></span></div>';
+        }
+        c.outsideLines.forEach(function (x) {
+          html += '<div class="advrow"><span>' + esc(x.name) + ' <small>من بره · ' + C.dayName(x.date) + ' ' + C.shortDate(x.date) + '</small></span><b>' + fmt(x.amount) + ' ج</b></div>';
+        });
+        c.extraLines.forEach(function (x) {
+          html += '<div class="extraline"><span>' + esc(x.label) +
+            (x.shares && x.shares.length ? '<small class="xdist">' + x.shares.map(function (sh) { return esc(sh.name) + ' ' + fmt(sh.amount); }).join(' · ') + '</small>' : '') +
+            '</span><b>' + (Number(x.amount) < 0 ? '− ' : '+ ') + fmt(Math.abs(Number(x.amount))) + ' ج</b></div>';
+        });
+        html += '<button class="btn small" data-act="add-extra" data-target="crew" data-id="' + cid + '">＋ بند إضافي على الطقم</button>';
+        html += '</div>';
+      });
+      html += '</section>';
+    }
+
+    /* يوميات محمّلة على المصنع */
+    if (w.factoryDailyLines && w.factoryDailyLines.length) {
+      html += '<section class="card"><header class="cardhead"><h2>مصاريف على المصنع</h2><span class="hint">' + money(w.totals.factoryDaily) + '</span></header>';
+      w.factoryDailyLines.forEach(function (m) {
+        html += '<div class="advrow"><span>' + esc(m.name) + ' <small>' + m.days + ' يوم × ' + fmt(m.rate) + '</small>' + chargeSelect(m.id, 'factory') + '</span><b>' + fmt(m.amount) + ' ج</b></div>';
+      });
+      html += '<p class="note">اليوميات دي مش بتتخصم من أي طقم — محمّلة على المصنع.</p></section>';
+    }
+
+    /* العربية */
+    var truckRows = w.list.filter(function (r) { return r.truckAmt !== 0; });
+    if (truckRows.length) {
+      html += '<section class="card"><header class="cardhead"><h2>العربية</h2><span class="hint">' + money(w.totals.truck) + '</span></header>';
+      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الحساب</th><th>الإجمالي</th></tr></thead><tbody>';
+      truckRows.forEach(function (r) {
+        html += '<tr><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + r.id + '">' + esc(r.name) + '</button></td>' +
+          '<td>' + (r.trips ? r.trips + ' نقلة' : '') + (r.trips && r.truckDays ? ' · ' : '') + (r.truckDays ? r.truckDays + ' يومية' : '') + '</td>' +
+          '<td class="netcell">' + fmt(r.truckAmt) + '</td></tr>';
+      });
+      html += '</tbody></table></section>';
+    }
+
+    /* بنود إضافية */
+    html += '<section class="card"><header class="cardhead"><h2>بنود إضافية</h2><span class="hint">' + money(w.totals.workerExtras + w.totals.crewExtras) + '</span></header>';
+    if (!w.extras.length) html += '<p class="empty">مفيش بنود الأسبوع ده. زي «رص بلاطات» أو «خصم تالف».</p>';
+    w.extras.forEach(function (x) {
+      var who = x.target === 'crew' ? ((crewById(x.crewId) || {}).name || 'طقم') : ((workerById(x.workerId) || {}).name || '—');
+      html += '<div class="advrow"><span>' + esc(x.label) + ' <small>' + esc(who) + '</small></span><b>' + (Number(x.amount) < 0 ? '− ' : '+ ') + fmt(Math.abs(Number(x.amount))) + ' ج</b>' +
+        '<button class="del" data-act="del-extra" data-id="' + x.id + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="add-extra" data-target="worker">＋ بند إضافي لعامل أو طقم</button></section>';
+
+    /* عمال اليوم */
+    html += '<section class="card"><header class="cardhead"><h2>بنود المصنع</h2><span class="hint">' + money(w.totals.factoryItems) + '</span></header>';
+    if (!w.factoryItems.length) html += '<p class="empty">مفيش بنود على المصنع الأسبوع ده.</p>';
+    w.factoryItems.forEach(function (x) {
+      html += '<div class="advrow"><span>' + esc(x.label) + ' <small>على المصنع</small></span>' +
+        '<b>' + (Number(x.amount) < 0 ? '− ' : '') + fmt(Math.abs(Number(x.amount))) + ' ج</b>' +
+        '<button class="del" data-act="del-fitem" data-id="' + x.id + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="add-fitem">＋ بند على المصنع</button>' +
+      '<p class="note">دي حاجة المصنع بيدفعها أو بياخدها لوحده — مش على عامل ولا على طقم (زي تكسير العلب).</p></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>عمال اليوم الواحد</h2><span class="hint">' + money(w.totals.oneoffs) + '</span></header>';
+    if (!w.oneoffs.length) html += '<p class="empty">مفيش عمال يوم الأسبوع ده.</p>';
+    w.oneoffs.forEach(function (o) {
+      html += '<div class="advrow"><span>' + esc(o.name) + ' <small>' + C.dayName(o.date) + ' ' + C.shortDate(o.date) + '</small></span><b>' + fmt(o.amount) + ' ج</b>' +
+        '<button class="del" data-act="del-oneoff" data-id="' + o.id + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="add-oneoff">＋ عامل يوم</button></section>';
+
+    /* كشف كل عامل */
+    var finalRows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
+    html += '<section class="card"><header class="cardhead"><h2>كشف كل عامل</h2></header>';
+    if (!finalRows.length) html += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
+    else {
+      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الإجمالي</th><th>سلف</th><th>مرحّل عليه</th><th>الصافي</th></tr></thead><tbody>';
+      finalRows.forEach(function (r) {
+        html += '<tr><td class="nmcell">' + esc(r.name) + (r.extras ? '<small>فيه بند ' + (r.extras > 0 ? '+' : '−') + fmt(Math.abs(r.extras)) + '</small>' : '') + '</td>' +
+          '<td>' + fmt(r.gross) + '</td><td class="adv">' + (r.advances ? fmt(r.advances) : '—') + '</td>' +
+          '<td class="adv">' + (r.carriedIn ? fmt(r.carriedIn) : '—') + '</td>' +
+          '<td class="netcell">' + fmt(r.net) + (r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
+      });
+      html += '<tr class="total"><td>إجمالي الكشف</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + fmt(w.totals.advances) + '</td><td>' + fmt(w.totals.carriedIn) + '</td><td>' + fmt(w.totals.workerNet) + '</td></tr></tbody></table>';
+    }
+    html += '</section>';
+
+    html += '<section class="card grand">'  +
+      '<div class="gline"><span>البلاط</span><b>' + money(w.totals.tile) + '</b></div>' +
+      '<div class="gline"><span>الانترلوك</span><b>' + money(w.totals.interlock) + '</b></div>' +
+      '<div class="gline"><span>العربية</span><b>' + money(w.totals.truck) + '</b></div>' +
+      (w.totals.workerExtras ? '<div class="gline"><span>بنود إضافية على عمال</span><b>' + money(w.totals.workerExtras) + '</b></div>' : '') +
+      (w.totals.crewExtras ? '<div class="gline memo"><span>بنود أطقم مسجّلة (الموزّع منها داخل الانترلوك)</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
+      (w.totals.oneoffs ? '<div class="gline"><span>عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' : '') +
+      (w.totals.factoryItems ? '<div class="gline"><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' : '') +
+      (w.totals.factoryDaily ? '<div class="gline memo"><span>من الانترلوك: يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
+      '<div class="gline total"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
+      '<div class="gline"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
+      (w.totals.carriedIn ? '<div class="gline"><span>مرحّل من أسابيع سابقة</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
+      '<div class="gline total"><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      (w.totals.carriedOut ? '<div class="gline"><span>عجز مرحّل للأسبوع الجاي، مش خصم من باقي العمال</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
+      '<div class="gline"><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
+      '<div class="gline total net"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></section>';
+
+    html += '<div class="actions"><button class="btn wide" data-act="advance-next">＋ سلفة تخصم من الأسبوع الجاي</button>' +
+      '<button class="btn primary wide" data-act="print">طباعة / PDF</button></div><div class="spacer"></div>';
+    main.innerHTML = html;
+  }
+
+  function freezePastWeek(ws) {
+    var cur = C.weekStartOf(C.todayStr());
+    if (ws >= cur) return;
+    if (DB.frozen && DB.frozen[ws]) return;
+    var w = C.computeWeek(DB, ws);
+    var snap = {};
+    Object.keys(w.crews).forEach(function (cid) { w.crews[cid].members.forEach(function (m) { snap[m.id] = m.share; }); });
+    DB.frozen = DB.frozen || {};
+    DB.frozen[ws] = snap;
+    save();
+  }
+
+  /* ---------- شاشة العمال ---------- */
+  function renderWorkers() {
+    var html = '<div class="searchrow"><input id="wsearch" placeholder="دوّر على اسم" data-act="wsearch"></div>';
+    var act = DB.workers.filter(function (w) { return w.active !== false; });
+    var off = DB.workers.filter(function (w) { return w.active === false; });
+    html += '<section class="card"><header class="cardhead"><h2>العمال</h2><span class="hint">' + act.length + ' عامل</span></header>';
+    if (!DB.workers.length) html += '<p class="empty">مفيش عمال لسه. ابدأ بـ«＋ عامل جديد».</p>';
+    act.sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    act.forEach(function (w) {
+      html += '<button class="wrow" data-act="edit" data-id="' + w.id + '" data-name="' + esc(w.name) + '">' +
+        '<span class="nm">' + esc(w.name) + '</span><span class="tag">' + workerSub(w) + '</span><span class="chev">›</span></button>';
+    });
+    if (off.length) {
+      html += '<div class="offhead">موقوفين</div>';
+      off.forEach(function (w) {
+        html += '<button class="wrow off" data-act="edit" data-id="' + w.id + '" data-name="' + esc(w.name) + '"><span class="nm">' + esc(w.name) + '</span><span class="tag">' + workerSub(w) + '</span><span class="chev">›</span></button>';
+      });
+    }
+    html += '</section><button class="btn primary wide" data-act="new">＋ عامل جديد</button><div class="spacer"></div>';
+    main.innerHTML = html;
+  }
+
+  function workerSub(w) {
+    var rates = C.defaultRates(DB, weekOfDate());
+    var bits = [];
+    if (w.defPlace === 'tile') bits.push(ROLE_NAME[w.defRole] || 'بلاط');
+    else if (w.defPlace === 'interlock') {
+      var c = crewById(w.crewId);
+      bits.push(c ? c.name : 'انترلوك');
+      if (w.payType === 'daily') bits.push('يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج');
+      else if (w.payType === 'covered') bits.push('بيتقاضى من مسؤول الطقم');
+      else if (w.payType === 'owner') bits.push('مسؤول الطقم — بياخد الباقي');
+      else bits.push(w.shareValue === '' || w.shareValue === undefined ? 'شير من الباقي' : (w.shareType === 'amount' ? 'شير ' + fmt(w.shareValue) + ' ج' : 'شير ' + fmt(w.shareValue) + '٪'));
+    } else bits.push(w.payType === 'trip' ? 'عامل · بالنقلة' : 'سواق · ' + fmt(C.rateFor(w, rates, 'driver', weekOfDate())) + ' ج/يوم');
+    if (w.rate !== '' && w.rate !== undefined && w.rate !== null) bits.push('سعره ' + fmt(w.rate));
+    if (w.servesId) { var s = workerById(w.servesId); if (s) bits.push('يخدم ' + s.name); }
+    return esc(bits.join(' · '));
+  }
+
+  function openWorkerForm(id, draft) {
+    var w = draft || (id ? workerById(id) : null) ||
+      { name: '', defPlace: 'tile', defRole: 'gali', payType: 'metre', rate: '', crewId: ((DB.settings.crews || [])[0] || {}).id,
+        shareType: 'pct', shareValue: '', servesId: '', active: true };
+    S.editing = id || null;
+    S.isNew = !id;
+    var p = w.defPlace || 'tile';
+    var pt2 = w.payType === 'daily' || w.payType === 'covered' || w.payType === 'owner' ? w.payType : 'share';
+    var rates = C.defaultRates(DB, weekOfDate());
+    var crew = crewById(w.crewId);
+    var sum = p === 'tile' ? ('عامل بلاط — ' + (ROLE_NAME[w.defRole] || 'مقشطة جالي'))
+      : p === 'interlock' ? ('عضو ' + (crew ? crew.name : 'طقم') + ' — ' + (pt2 === 'daily' ? 'يومية' : pt2 === 'covered' ? 'بيتقاضى من المسؤول' : pt2 === 'owner' ? 'مسؤول الطقم' : 'شير من الباقي'))
+      : ('العربية — ' + (w.payType === 'trip' ? 'عامل بالنقلة' : 'سواق بيومية ' + fmt(rates.truck.driver) + ' ج'));
+
+    var html = '<div class="sheet"><h2>' + (id ? 'تعديل عامل' : 'عامل جديد') + '</h2>' +
+      '<label class="fl">الاسم<input id="f-name" value="' + esc(w.name) + '" placeholder="اسم العامل"></label>' +
+      '<div class="fl"><span class="lbl">بيشتغل أساسًا فين؟</span><div class="chips">' +
+      ['tile', 'interlock', 'truck'].map(function (x) {
+        return '<button class="chip' + (x === p ? ' on' : '') + '" data-act="f-place" data-v="' + x + '">' + PLACE[x] + '</button>';
+      }).join('') + '</div></div>' +
+      '<p class="note">الاختيار ده بيفتح خانات القسم بس، وتقدر تسجّله في أي قسم في أي يوم من شاشة اليوم.</p>' +
+      '<p class="sumline">هيتحفظ كـ: <b>' + esc(sum) + '</b></p>';
+
+    /* البلاط */
+    html += '<div class="secbox' + (p === 'tile' ? '' : ' hidden') + '">' +
+      '<p class="lbl2">مصنع البلاط</p>' +
+      '<div class="fl"><span class="lbl">دوره في البلاط</span><div class="chips">' +
+      TILE_ROLES.map(function (r) { return '<button class="chip' + (r.id === w.defRole ? ' on' : '') + '" data-act="f-role" data-v="' + r.id + '">' + r.name + '</button>'; }).join('') +
+      '</div></div>' +
+      ((w.defRole === 'ardiya' || !w.defRole)
+        ? '<label class="fl">بيخدم صانع مين؟ (لفرد الأرضية)<select id="f-serves"><option value="">—</option>' +
+          DB.workers.filter(function (x) { return x.id !== id; }).map(function (x) { return '<option value="' + x.id + '"' + (x.id === w.servesId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
+          '</select></label>'
+        : '') +
+      '<p class="note">أجرته = أمتار اليوم × سعر المتر. أمتار كل يوم بتتسجل من شاشة اليوم.</p></div>';
+
+    /* الانترلوك */
+    html += '<div class="secbox' + (p === 'interlock' ? '' : ' hidden') + '">' +
+      '<p class="lbl2">مصنع الانترلوك</p>' +
+      '<div class="fl"><span class="lbl">الطقم</span><div class="chips">' +
+      (DB.settings.crews || []).map(function (c) { return '<button class="chip' + (c.id === w.crewId ? ' on' : '') + '" data-act="f-crew" data-v="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') +
+      '</div></div>' +
+      '<div class="fl"><span class="lbl">طريقة حسابه</span><div class="chips">' +
+      '<button class="chip' + (pt2 === 'share' ? ' on' : '') + '" data-act="f-pay" data-v="share">شير من الباقي</button>' +
+      '<button class="chip' + (pt2 === 'daily' ? ' on' : '') + '" data-act="f-pay" data-v="daily">يومية</button>' +
+      '<button class="chip' + (pt2 === 'covered' ? ' on' : '') + '" data-act="f-pay" data-v="covered">بيتقاضى من المسؤول</button>' +
+      '<button class="chip' + (pt2 === 'owner' ? ' on' : '') + '" data-act="f-pay" data-v="owner">مسؤول الطقم</button>' +
+      '</div></div>' +
+      (pt2 === 'daily'
+        ? '<label class="fl">يوميته في اليوم<input id="f-daywage" type="number" inputmode="decimal" value="' + num(w.rate) + '" placeholder="350"></label>' +
+          '<div class="fl"><span class="lbl">يوميته بتتحمّل على</span><div class="chips">' +
+          (DB.settings.crews || []).map(function (c) {
+            return '<button class="chip' + (w.chargeTo === c.id ? ' on' : '') + '" data-act="f-charge" data-v="' + c.id + '">' + esc(c.name) + '</button>';
+          }).join('') +
+          '<button class="chip' + (w.chargeTo === 'factory' ? ' on' : '') + '" data-act="f-charge" data-v="factory">على المصنع</button>' +
+          '</div></div>'
+        : '') +
+      (pt2 === 'share'
+        ? '<div class="fl"><span class="lbl">الشير</span><div class="chips">' +
+          '<button class="chip' + (w.shareType !== 'amount' ? ' on' : '') + '" data-act="f-sharetype" data-v="pct">نسبة %</button>' +
+          '<button class="chip' + (w.shareType === 'amount' ? ' on' : '') + '" data-act="f-sharetype" data-v="amount">مبلغ ثابت</button>' +
+          '</div></div>' +
+          '<label class="fl">قيمة الشير (فاضي = بالتساوي)<input id="f-shareval" type="number" inputmode="decimal" value="' + num(w.shareValue) + '"></label>'
+        : '') +
+      '<p class="note">' + (pt2 === 'daily' ? 'بياخد يومية ثابتة على كل يوم اشتغل فيه.'
+        : pt2 === 'owner' ? 'مسؤول الطقم بياخد الباقي بعد اليوميات وعمال بره، ويقسمه بنفسه.'
+        : pt2 === 'covered' ? 'بيتقاضى من مسؤول الطقم — مش داخل في حساب المصنع.'
+        : 'بياخد نصيب من الباقي بعد اليوميات وعمال بره.') + '</p></div>';
+
+    /* العربية */
+    html += '<div class="secbox' + (p === 'truck' ? '' : ' hidden') + '">' +
+      '<p class="lbl2">العربية</p>' +
+      '<div class="fl"><span class="lbl">نوعه</span><div class="chips">' +
+      '<button class="chip' + (w.payType !== 'trip' ? ' on' : '') + '" data-act="f-truck" data-v="daily">سواق — يومية ' + fmt(rates.truck.driver) + ' ج</button>' +
+      '<button class="chip' + (w.payType === 'trip' ? ' on' : '') + '" data-act="f-truck" data-v="trip">عامل — بالنقلة</button>' +
+      '</div></div>' +
+      '<p class="note">' + (w.payType === 'trip'
+        ? 'العامل بيتحاسب على كل نقلة من «نقلات العربية» في شاشة اليوم، مش بيومية.'
+        : 'السواق بياخد يومية ' + fmt(rates.truck.driver) + ' ج على كل يوم اشتغل فيه.') + '</p></div>';
+
+    html += '<div class="secbox' + (p === 'interlock' || (p === 'truck' && w.payType === 'trip') ? ' hidden' : '') + '">' +
+      '<label class="fl">' + (p === 'truck' ? 'سعره الخاص في اليوم' : 'سعر متره') + ' (اختياري — فاضي = سعر القسم)<input id="f-rate" type="number" inputmode="decimal" value="' + num(w.rate) + '"></label></div>' +
+      '<div class="sheet-actions">' +
+      (id ? '<button class="btn danger" data-act="worker-off">' + (w.active === false ? 'رجّعه شغال' : 'إيقاف') + '</button>' : '') +
+      '<button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-worker">حفظ</button></div></div>';
+    S.form = { defPlace: p, defRole: w.defRole, payType: w.payType, crewId: w.crewId, shareType: w.shareType || 'pct',
+               truck: w.payType === 'trip' ? 'trip' : 'daily', servesId: w.servesId || '', shareValue: w.shareValue, rate: w.rate,
+               chargeTo: w.chargeTo || '' };
+    openModal(html);
+  }
+
+  function readForm() {
+    var f = S.form || {};
+    var g = function (id) { var el = document.getElementById(id); return el ? el.value : undefined; };
+    return {
+      name: (g('f-name') || '').trim(),
+      defPlace: f.defPlace || 'tile',
+      defRole: f.defRole || 'gali',
+      payType: f.payType || 'metre',
+      crewId: f.crewId || null,
+      shareType: f.shareType || 'pct',
+      shareValue: g('f-shareval') !== undefined ? g('f-shareval') : (f.shareValue || ''),
+      servesId: g('f-serves') !== undefined ? g('f-serves') : (f.servesId || ''),
+      rate: (f.defPlace === 'interlock')
+        ? (g('f-daywage') !== undefined ? g('f-daywage') : (f.rate || ''))
+        : (g('f-rate') !== undefined ? g('f-rate') : (f.rate || '')),
+      active: true,
+      chargeTo: f.chargeTo || ''
+    };
+  }
+
+  function reopenForm() {
+    var d = readForm();
+    var id = S.editing;
+    openWorkerForm(id, d);
+  }
+
+  function saveWorker() {
+    var f = readForm();
+    if (!f.name) { alert('اكتب اسم العامل'); return; }
+    var w = S.editing ? workerById(S.editing) : { id: uid('w'), active: true, rateFrom: C.todayStr() };
+    var prevRate = w.rate;
+    w.name = f.name;
+    w.defPlace = f.defPlace;
+    w.defRole = f.defPlace === 'tile' ? f.defRole : null;
+    if (f.defPlace === 'interlock') {
+      var pt3 = ['daily', 'covered', 'owner'].indexOf(f.payType) !== -1 ? f.payType : 'share';
+      var oldCrew = w.crewId;
+      w.crewId = f.crewId; w.payType = pt3;
+      w.shareType = f.shareType; w.shareValue = pt3 === 'share' ? f.shareValue : ''; w.servesId = '';
+      w.chargeTo = pt3 === 'daily' ? (f.chargeTo || '') : '';
+      (DB.settings.crews || []).forEach(function (c) {
+        if (pt3 === 'owner' && c.id === w.crewId) c.ownerId = w.id;
+        if (pt3 !== 'owner' && c.ownerId === w.id && (c.id === w.crewId || c.id === oldCrew)) c.ownerId = null;
+      });
+    } else if (f.defPlace === 'truck') {
+      var newPay = f.payType === 'trip' ? 'trip' : 'daily';
+      /* قبل ما نغيّر نوعه: نثبّت الأيام القديمة اللي اتسجلت بنوعه القديم عشان ما تتغيرش بعد كده */
+      if (w.payType && w.payType !== newPay) stampTruckDays(w.id, w.payType);
+      w.payType = newPay;
+      w.crewId = null; w.shareValue = ''; w.servesId = '';
+    } else {
+      w.payType = 'metre'; w.crewId = null; w.shareValue = '';
+      w.servesId = (f.defRole === 'ardiya') ? (f.servesId || '') : '';
+    }
+    if (String(f.rate) !== String(prevRate === undefined ? '' : prevRate)) w.rateFrom = C.todayStr();
+    w.rate = f.rate;
+    if (!S.editing) DB.workers.push(w);
+    save(); S.form = null; closeModal(); render();
+  }
+
+  /* ---------- شاشة الأسعار ---------- */
+  function rateRow(label, key, unit, extra) {
+    var since = rateSince(key);
+    var val = currentRate(key);
+    return '<div class="setrow"><label>' + label + '</label>' +
+      '<input type="number" inputmode="decimal" data-act="rate" data-key="' + key + '" value="' + num(val) + '">' +
+      '<span class="unit">' + unit + '</span></div>' +
+      (since ? '<div class="since">آخر تغيير من أسبوع ' + esc(C.weekLabel(since)) + '</div>' : '') + (extra || '');
+  }
+
+  function pricesHTML() {
+    var ws = weekOfDate();
+    var rates = C.defaultRates(DB, ws);
+    var html = '<section class="card"><header class="cardhead"><h2>أسعار البلاط</h2><span class="hint">ج للمتر</span></header>';
+    TILE_ROLES.forEach(function (r) { html += rateRow(r.name, 'tile.' + r.id, 'ج/م'); });
+    html += '<p class="note">أي رقم تغيّره بيتطبق من الأسبوع الحالي، والأسابيع اللي قبل كده تفضل بسعرها.</p></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>أطقم الانترلوك</h2><span class="hint">سعر المتر لكل طقم</span></header>';
+    (DB.settings.crews || []).forEach(function (c) {
+      html += '<div class="setrow"><input class="cname" data-act="crew-name" data-id="' + c.id + '" value="' + esc(c.name) + '">' +
+        '<button class="del" data-act="crew-del" data-id="' + c.id + '">حذف الطقم</button></div>' +
+        (c.products || []).map(function (pr) {
+          var pk = 'product.' + c.id + '.' + pr.id;
+          return '<div class="prodrow"><input class="pname2" data-act="prod-name" data-crew="' + c.id + '" data-prod="' + pr.id + '" value="' + esc(pr.name) + '">' +
+            '<input type="number" inputmode="decimal" data-act="rate" data-key="' + pk + '" value="' + num(currentRate(pk)) + '"><span class="unit">ج/م</span>' +
+            '<button class="del" data-act="prod-del" data-crew="' + c.id + '" data-prod="' + pr.id + '">حذف</button></div>' +
+            (rateSince(pk) ? '<div class="since">آخر تغيير من أسبوع ' + esc(C.weekLabel(rateSince(pk))) + '</div>' : '');
+        }).join('') +
+        '<button class="btn small" data-act="prod-add" data-crew="' + c.id + '">＋ منتج جديد للطقم</button>' +
+        '<div class="setrow ownerrow"><label>مسؤول الطقم</label><select data-act="crew-owner" data-id="' + c.id + '">' +
+        '<option value="">— محدّدش —</option>' +
+        DB.workers.filter(function (x) { return (x.crewId === c.id || x.payType === 'owner'); }).map(function (x) {
+          return '<option value="' + x.id + '"' + (x.id === c.ownerId ? ' selected' : '') + '>' + esc(x.name) + '</option>';
+        }).join('') + '</select></div>';
+    });
+    html += '<button class="btn wide" data-act="crew-add">＋ طقم جديد</button></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>العربية</h2></header>' +
+      rateRow('يومية السواق', 'truck.driver', 'ج/يوم') +
+      rateRow('أجرة النقلة (للعامل)', 'truck.trip', 'ج/نقلة') +
+      '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
+      '<p class="note">السواق بيومية، وعامل العربية بالنقلة. أجرة النقلة دي الافتراضية، وتقدر تغيّرها لكل نقلة لوحدها من شاشة اليوم.</p></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>حساب الطقم</h2></header>' +
+      '<p class="note">إجمالي الطقم (أمتار × سعر المتر) ناقص يوميات اللي على يومية، وناقص عمال اليوم اللي اشتغلوا مع الطقم من بره = الباقي.<br>' +
+      'الباقي بيروح لمسؤول الطقم لو مفيش حد على شير، أو بيتقسم على اللي على شير (بالتساوي لو مفيش نسبة مكتوبة).<br>' +
+      'نوع حساب كل عضو (يومية / شير / بيتقاضى من المسؤول / مسؤول الطقم) بيتحدد مرة واحدة من شاشة العمال.</p></section>';
+    return html;
+  }
+
+  /* ---------- الإعدادات ---------- */
+  function cloudCard() {
+    var cl = window.Cloud;
+    var html = '<section class="card"><header class="cardhead"><h2>السحابة</h2><span class="hint">' + esc(cl ? cl.statusText() : 'مش متاحة') + '</span></header>';
+    if (!cl || !cl.state.configured) {
+      html += '<p class="note">السحابة مش متظبطة على النسخة دي، والبيانات محفوظة على الموبايل بس. لو الموبايل باظ، النسخة الاحتياطية هي اللي ترجّعها.</p></section>';
+      return html;
+    }
+    if (!cl.state.user) {
+      var savedEmail = (cl.meta && cl.meta().email) || '';
+      html += '<p class="note">اكتب الإيميل والكود اللي وصلكم، والبيانات هتتزامن مع السحابة وتبان على أي جهاز تاني بنفس الحساب. الكود مش بيتحفظ على الجهاز — الجهاز بيفضل داخل بعد أول مرة.</p>' +
+        '<label class="fl">الإيميل<input id="cl-email" type="email" inputmode="email" dir="ltr" value="' + esc(savedEmail) + '" placeholder="agoor@..."></label>' +
+        '<label class="fl">الكود<input id="cl-code" type="password" placeholder="الكود"></label>' +
+        '<button class="btn wide primary" data-act="cloud-login">دخول</button></section>';
+      return html;
+    }
+    html += '<p class="note">متصل بالسحابة. أي تعديل بيطلع لوحده أول ما يكون فيه نت.</p>' +
+      '<button class="btn wide" data-act="cloud-sync">زامن دلوقتي</button>' +
+      '<div class="sep"></div>' +
+      '<p class="lbl2">تغيير كود الدخول</p>' +
+      '<label class="fl">الكود الحالي<input id="cl-cur" type="password"></label>' +
+      '<label class="fl">الكود الجديد (٦ حروف على الأقل)<input id="cl-new" type="password"></label>' +
+      '<label class="fl">الكود الجديد تاني<input id="cl-new2" type="password"></label>' +
+      '<button class="btn wide primary" data-act="cloud-changepass">غيّر الكود</button>' +
+      '<button class="btn wide" data-act="cloud-logout">خروج من السحابة</button></section>';
+    return html;
+  }
+
+  function renderSettings() {
+    var s = DB.settings;
+    var html = '';
+    if (MIGRATE_FAIL) {
+      html += '<section class="card warncard"><header class="cardhead"><h2>البيانات أحدث من التطبيق</h2></header>' +
+        '<p>البيانات اللي على الجهاز معمولة بنسخة أحدث من التطبيق ده. مش هكتب فوقها ولا هعدّل فيها.<br>' +
+        'نزّل نسخة احتياطية وحدّث التطبيق، وبعدها افتحه تاني.</p></section>';
+    }
+    if (LAST_BACKUP) {
+      html += '<section class="card"><header class="cardhead"><h2>نسخة أمان</h2></header>' +
+        '<p class="note">قبل تحديث البيانات للنسخة الجديدة، أخدت نسخة من الشكل القديم وحفظتها على الجهاز.</p></section>';
+    }
+    html += pricesHTML();
+    html += '<section class="card"><header class="cardhead"><h2>بيانات المصنع</h2></header>' +
+      '<label class="fl">اسم المصنع (زي ما يطلع في الطباعة)<input data-act="set" data-k="factoryName" value="' + esc(s.factoryName) + '"></label>' +
+      '<label class="fl">السطر تحت الاسم<input data-act="set" data-k="tagline" value="' + esc(s.tagline || '') + '"></label>' +
+      '<label class="fl">تليفون ١<input data-act="set" data-k="phone1" value="' + esc(s.phone1 || '') + '" inputmode="tel"></label>' +
+      '<label class="fl">تليفون ٢<input data-act="set" data-k="phone2" value="' + esc(s.phone2 || '') + '" inputmode="tel"></label></section>';
+
+    html += '<section class="card"><header class="cardhead"><h2>أسماء البنود الإضافية</h2></header>';
+    (s.extraNames || []).forEach(function (n, i) {
+      html += '<div class="setrow"><input data-act="extra-name" data-i="' + i + '" value="' + esc(n) + '">' +
+        '<button class="del" data-act="extra-name-del" data-i="' + i + '">حذف</button></div>';
+    });
+    html += '<button class="btn wide" data-act="extra-name-add">＋ اسم جديد</button>' +
+      '<p class="note">دي أسماء جاهزة تختار منها لما تضيف بند إضافي. وتقدر تكتب اسم جديد وقتها.</p></section>';
+
+    html += cloudCard();
+
+    html += '<section class="card"><header class="cardhead"><h2>النسخ الاحتياطي</h2></header>' +
+      '<p class="note">البيانات متخزنة على الموبايل، وخد نسخة احتياطية كل فترة كاحتياطي تاني.</p>' +
+      '<button class="btn wide" data-act="export">تصدير نسخة احتياطية</button>' +
+      '<button class="btn wide" data-act="import">استيراد نسخة</button>' +
+      '<button class="btn wide danger" data-act="clear">مسح كل البيانات</button></section>';
+
+    html += '<section class="card about"><h2>' + esc(s.factoryName) + '</h2>' +
+      '<p>' + esc(s.tagline || '') + '</p>' +
+      '<p class="muted">أجور الأسبوع من السبت للخميس، والتحصيل كل خميس.</p>' +
+      '<p class="muted">التطبيق بيشتغل من غير نت. ضيفه للشاشة الرئيسية من قائمة المتصفح.</p>' +
+      '<p class="muted">الإصدار ٢٫٠</p></section><div class="spacer"></div>';
+    main.innerHTML = html;
+  }
+
+  /* ---------- النوافذ ---------- */
+  var modal = document.getElementById('modal');
+  var modalCard = document.getElementById('modalCard');
+  function openModal(html) { modalCard.innerHTML = html; modal.classList.remove('hidden'); }
+  function closeModal() { modal.classList.add('hidden'); modalCard.innerHTML = ''; }
+
+  function openAdvanceForm(nextWeek) {
+    var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    if (!list.length) { alert('ضيف العمال الأول.'); return; }
+    var html = '<div class="sheet"><h2>مصاريف</h2>' +
+      '<label class="fl">العامل<select id="a-worker">' +
+      list.map(function (w) { return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fl">المبلغ<input id="a-amount" type="number" inputmode="decimal" placeholder="200"></label>' +
+      '<div class="quick">' + [100, 200, 300, 500, 600].map(function (v) { return '<button class="chip" data-act="quick" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+      '<label class="fl check"><input type="checkbox" id="a-nextweek"' + (nextWeek ? ' checked' : '') + '> تخصم من الأسبوع الجاي (سلفة يوم التحصيل)</label>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-advance">حفظ</button></div></div>';
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById('a-amount'); if (el) el.focus(); }, 60);
+  }
+
+  function openExtraForm(target, id) {
+    var t = target || 'worker';
+    var html = '<div class="sheet"><h2>بند إضافي</h2>' +
+      '<div class="fl"><span class="lbl">على مين؟</span><div class="chips">' +
+      '<button class="chip' + (t === 'worker' ? ' on' : '') + '" data-act="x-target" data-v="worker">عامل</button>' +
+      '<button class="chip' + (t === 'crew' ? ' on' : '') + '" data-act="x-target" data-v="crew">طقم</button></div></div>';
+    if (t === 'crew') {
+      html += '<div class="fl"><span class="lbl">الطقم</span><div class="chips">' +
+        (DB.settings.crews || []).map(function (c) { return '<button class="chip' + (c.id === id ? ' on' : '') + '" data-act="x-crew" data-v="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div></div>';
+    } else {
+      html += '<label class="fl">العامل<select id="x-worker">' +
+        activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); })
+          .map(function (w) { return '<option value="' + w.id + '"' + (w.id === id ? ' selected' : '') + '>' + esc(w.name) + '</option>'; }).join('') + '</select></label>';
+    }
+    html += '<div class="fl"><span class="lbl">اسم البند</span><div class="chips">' +
+      (DB.settings.extraNames || []).map(function (n) { return '<button class="chip" data-act="x-label" data-v="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div></div>' +
+      '<label class="fl">اسم البند (أو اكتب اسم جديد)<input id="x-label" placeholder="رص بلاطات"></label>' +
+      '<label class="fl">المبلغ<input id="x-amount" type="number" inputmode="decimal" placeholder="1000"></label>' +
+      '<div class="fl"><span class="lbl">زيادة ولا خصم؟</span><div class="chips">' +
+      '<button class="chip on" data-act="x-sign" data-v="1">زيادة (+)</button>' +
+      '<button class="chip" data-act="x-sign" data-v="-1">خصم (−)</button></div></div>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-extra">حفظ</button></div></div>';
+    S.extra = { target: t, crewId: t === 'crew' ? (id || (DB.settings.crews[0] || {}).id) : null, sign: 1 };
+    openModal(html);
+  }
+
+  function openFitemForm() {
+    openModal('<div class="sheet"><h2>بند على المصنع</h2>' +
+      '<label class="fl">اسم البند<input id="fi-label" placeholder="تكسير العلب"></label>' +
+      '<label class="fl">المبلغ<input id="fi-amount" type="number" inputmode="decimal" placeholder="400"></label>' +
+      '<label class="fl">النوع<select id="fi-sign"><option value="-1">مصروف على المصنع (−)</option><option value="1">إيراد للمصنع (+)</option></select></label>' +
+      '<p class="note">بيتحسب في إجمالي الأسبوع وبيطلع سطر في الطباعة، ومش بيتحسب على أي عامل ولا طقم.</p>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-fitem">حفظ</button></div></div>');
+  }
+
+  function openOneoffForm() {
+    openModal('<div class="sheet"><h2>عامل يوم واحد</h2>' +
+      '<label class="fl">الاسم<input id="o-name" placeholder="اسمه"></label>' +
+      '<label class="fl">اليوم<input id="o-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">المبلغ<input id="o-amount" type="number" inputmode="decimal" placeholder="300"></label>' +
+      '<label class="fl">اشتغل مع طقم؟ (بيتخصم من إجمالي الطقم)<select id="o-crew"><option value="">— من غير طقم —</option>' +
+      (DB.settings.crews || []).map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+      '<p class="note">بيتحسب في كشف الأسبوع بس، ومش بيتسجل في دليل العمال.</p>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-oneoff">حفظ</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('o-name'); if (el) el.focus(); }, 60);
+  }
+
+  /* ---------- كشف الطباعة ---------- */
+  function buildSheet() {
+    var ws = C.weekStartOf(S.date);
+    freezePastWeek(ws);
+    var w = C.computeWeek(DB, ws);
+    reportTotals(w);
+    var s = DB.settings;
+    var rows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
+
+    var h = '<div class="sheetpage">' +
+      '<div class="phead">' +
+      '<img class="plogo" src="logo.png" alt="">' +
+      '<div class="pinfo"><div class="pname">' + esc(s.factoryName) + '</div>' +
+      '<div class="ptag">' + esc(s.tagline || '') + '</div>' +
+      '<div class="pphone">' + esc(s.phone1 || '') + ' &nbsp;·&nbsp; ' + esc(s.phone2 || '') + '</div></div>' +
+      '<div class="pweek"><b>كشف أجور الأسبوع</b><br>من ' + C.dayName(ws) + ' ' + C.shortDate(ws) + '<br>إلى ' + C.dayName(w.weekEnd) + ' ' + C.shortDate(w.weekEnd) + ' ' + C.parseYmd(w.weekEnd).getFullYear() + '</div>' +
+      '</div>';
+
+    function table(title, cols, body, total) {
+      var t = '<div class="psec"><div class="psech">' + title + '</div><table class="ptbl"><thead><tr>' +
+        cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + body;
+      if (total) t += '<tr class="ptot">' + total + '</tr>';
+      return t + '</tbody></table></div>';
+    }
+
+    if (w.lines.tile.length) {
+      var agg = {};
+      w.lines.tile.forEach(function (l) {
+        var k = l.workerId + '|' + l.role;
+        if (!agg[k]) agg[k] = { name: l.name, role: l.role, metres: 0, amount: 0, rate: l.rate };
+        agg[k].metres = C.R(agg[k].metres + l.metres);
+        agg[k].amount = C.R(agg[k].amount + l.amount);
+        agg[k].rate = l.rate;
+      });
+      var b = Object.keys(agg).map(function (l) {
+        var x = agg[l];
+        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + esc(ROLE_NAME[x.role] || '') + '</td><td>' + fmt(x.metres) + '</td><td>' + fmt(x.rate) + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
+      }).join('');
+      h += table('مصنع البلاط', ['الاسم', 'الدور', 'الأمتار', 'سعر المتر', 'الإجمالي'], b,
+        '<td>الإجمالي</td><td></td><td>' + fmt(w.totals.tile ? w.lines.tile.reduce(function (a, l) { return a + l.metres; }, 0) : 0) + '</td><td></td><td class="pb">' + fmt(w.totals.tile) + '</td>');
+    }
+
+    var crewIds = Object.keys(w.crews).filter(function (cid) { return w.crews[cid].metres || w.crews[cid].members.length || w.crews[cid].extras; });
+    if (crewIds.length) {
+      var b2 = '';
+      crewIds.forEach(function (cid) {
+        var c = w.crews[cid];
+        b2 += '<tr class="pcrew"><td colspan="5">' + esc(c.name) + ' — ' + fmt(c.total) + ' ج</td></tr>';
+        (c.products || []).forEach(function (pr) {
+          b2 += '<tr class="pprod"><td class="pname">' + esc(pr.name) + '</td><td>' + fmt(pr.metres) + ' متر × ' + fmt(pr.rate) + '</td><td></td><td>' + fmt(pr.rate) + '</td><td class="pb">' + fmt(pr.amount) + '</td></tr>';
+        });
+        c.dailyLines.forEach(function (m) {
+          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + (m.kind === 'takhlee' ? 'تخليع ' : 'يومية ') + fmt(m.rate) + ' × ' + m.days + ' يوم</td><td>' + m.days + ' يوم</td><td>' + fmt(m.rate) + '</td><td class="pb">' + fmt(m.amount) + '</td></tr>';
+        });
+        c.outsideLines.forEach(function (x) {
+          b2 += '<tr><td class="pname">' + esc(x.name) + '</td><td>من بره الطقم</td><td>' + C.dayName(x.date) + '</td><td></td><td class="pb">' + fmt(x.amount) + '</td></tr>';
+        });
+        b2 += '<tr class="pcalc"><td class="pname" colspan="4">= الباقي بعد الخصومات</td><td class="pb">' + fmt(c.remainder) + '</td></tr>';
+        if (c.split === 'owner') {
+          b2 += '<tr class="powner"><td class="pname">' + esc(c.ownerName) + '</td><td>مسؤول الطقم — بياخد الباقي</td><td></td><td></td><td class="pb">' + fmt(c.ownerTake) + '</td></tr>';
+        }
+        c.shareLines.forEach(function (m) {
+          var rex = w.rows[m.id];
+          var mDaily = (c.dailyLines || []).filter(function (l) { return l.id === m.id; })
+            .reduce(function (a, l) { return C.R(a + l.amount); }, 0);
+          var mExtra = 0;
+          (c.extraLines || []).forEach(function (x) {
+            (x.shares || []).forEach(function (sh) { if (sh.id === m.id) mExtra = C.R(mExtra + sh.amount); });
+          });
+          var bits = [];
+          if (m.present) bits.push((m.hasShare ? (m.shareType === 'amount' ? 'نصيب ثابت' : 'نصيب ' + fmt(m.shareValue) + '٪') : 'بالتساوي') + ' ' + fmt(m.share));
+          if (mDaily) bits.push('يوميات ' + fmt(mDaily));
+          if (mExtra) bits.push('بند ' + fmt(mExtra));
+          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + bits.join(' + ') + '</td><td>' + m.days + ' يوم</td><td></td><td class="pb">' +
+            (m.present || mDaily || mExtra ? fmt(C.R((m.present ? m.share : 0) + mDaily + mExtra)) : '') + '</td></tr>';
+        });
+        if (c.coveredLines.length) {
+          b2 += '<tr class="pextra"><td class="pname">' + c.coveredLines.map(function (m) { return esc(m.name); }).join(' · ') + '</td><td colspan="4">بيتقاضوا من المسؤول</td></tr>';
+        }
+        c.extraLines.forEach(function (x) {
+          var dist = (x.shares && x.shares.length) ? x.shares.map(function (sh) { return esc(sh.name) + ' ' + fmt(sh.amount); }).join(' · ') : '';
+          b2 += '<tr class="pextra"><td class="pname">' + esc(x.label) + '</td><td colspan="3">بند على الطقم' +
+            (dist ? ' — ' + dist : '') + '</td><td class="pb">' + (Number(x.amount) < 0 ? '−' : '') + fmt(Math.abs(Number(x.amount))) + '</td></tr>';
+        });
+      });
+      h += table('مصنع الانترلوك', ['الاسم', 'الحساب', 'الأيام', 'السعر', 'الإجمالي'], b2,
+        '<td>الإجمالي</td><td></td><td></td><td></td><td class="pb">' + fmt(w.totals.interlock) + '</td>');
+    }
+
+    if (w.lines.truck.length) {
+      /* كل راجل في سطر واحد: اليوميات والنقلات مع بعض */
+      var aggt = {};
+      w.lines.truck.forEach(function (l) {
+        if (!aggt[l.workerId]) aggt[l.workerId] = { name: l.name, days: 0, trips: 0, amount: 0 };
+        aggt[l.workerId].amount = C.R(aggt[l.workerId].amount + l.amount);
+        if (l.kind === 'trip') aggt[l.workerId].trips++; else aggt[l.workerId].days++;
+      });
+      var b3 = Object.keys(aggt).map(function (k) {
+        var x = aggt[k];
+        var bits = [];
+        if (x.days) bits.push(x.days + ' يومية');
+        if (x.trips) bits.push(x.trips + ' نقلة');
+        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + bits.join(' + ') + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
+      }).join('');
+      h += table('العربية', ['الاسم', 'الحساب', 'الإجمالي'], b3, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.truck) + '</td>');
+    }
+
+    var wExtras = w.extras.filter(function (x) { return x.target === 'worker'; });
+    if (wExtras.length) {
+      var b4 = wExtras.map(function (x) {
+        return '<tr><td class="pname">' + esc((workerById(x.workerId) || {}).name || '—') + '</td><td>' + esc(x.label) + '</td><td class="pb">' + (Number(x.amount) < 0 ? '−' : '') + fmt(Math.abs(Number(x.amount))) + '</td></tr>';
+      }).join('');
+      h += table('بنود إضافية على عمال', ['الاسم', 'البند', 'المبلغ'], b4, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.workerExtras) + '</td>');
+    }
+
+    if (w.factoryItems && w.factoryItems.length) {
+      var bfi = w.factoryItems.map(function (x) {
+        return '<tr><td class="pname">' + esc(x.label) + '</td><td>بند على المصنع</td><td class="pb">' + (Number(x.amount) < 0 ? '−' : '') + fmt(Math.abs(Number(x.amount))) + '</td></tr>';
+      }).join('');
+      h += table('بنود المصنع', ['البند', 'البيان', 'المبلغ'], bfi, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.factoryItems) + '</td>');
+    }
+
+    if (w.factoryDailyLines && w.factoryDailyLines.length) {
+      var bf = w.factoryDailyLines.map(function (m) {
+        return '<tr><td class="pname">' + esc(m.name) + '</td><td>يومية محمّلة على المصنع</td><td>' + m.days + ' يوم × ' + fmt(m.rate) + '</td><td class="pb">' + fmt(m.amount) + '</td></tr>';
+      }).join('');
+      h += table('مصاريف على المصنع', ['الاسم', 'البيان', 'الحساب', 'المبلغ'], bf, '<td>الإجمالي</td><td></td><td></td><td class="pb">' + fmt(w.totals.factoryDaily) + '</td>');
+    }
+
+    if (w.oneoffs.length) {
+      var b5 = w.oneoffs.map(function (o) {
+        return '<tr><td class="pname">' + esc(o.name) + '</td><td>' + C.dayName(o.date) + ' ' + C.shortDate(o.date) + '</td><td class="pb">' + fmt(o.amount) + '</td></tr>';
+      }).join('');
+      h += table('عمال اليوم الواحد', ['الاسم', 'اليوم', 'المبلغ'], b5, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.oneoffs) + '</td>');
+    }
+
+    if (rows.length) {
+      var b6 = rows.map(function (r) {
+        return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
+      }).join('');
+      h += table('كشف كل عامل', ['الاسم', 'الإجمالي', 'سلف', 'مرحّل عليه', 'الصافي', 'مرحّل للأسبوع الجاي'], b6,
+        '<td>الإجمالي</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + (w.totals.advances ? fmt(w.totals.advances) : '') + '</td><td>' + (w.totals.carriedIn ? fmt(w.totals.carriedIn) : '') + '</td><td class="pb">' + fmt(w.totals.workerNet) + '</td><td>' + (w.totals.carriedOut ? fmt(w.totals.carriedOut) : '') + '</td>');
+    }
+
+    h += '<div class="psum psum-audit">' +
+      '<div><span>أجور عمال الكشف قبل السلف</span><b>' + money(w.totals.workerGross) + '</b></div>' +
+      '<div><span>أجور عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' +
+      '<div><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' +
+      '<div><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
+      '<div><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
+      (w.totals.carriedIn ? '<div><span>مرحّل من قبل</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
+      '<div><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      (w.totals.carriedOut ? '<div><span>عجز مرحّل للأسبوع الجاي</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
+      '<div><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
+      '<div class="pnet"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>' +
+      '<div class="psign"><span>توقيع المسؤول: ......................</span><span>التاريخ: ......................</span></div>' +
+      '<div class="pfoot">' + esc(s.factoryName) + ' — ' + esc(s.phone1 || '') + ' · ' + esc(s.phone2 || '') + '</div></div>';
+    return h;
+  }
+
+  function printSheet() {
+    var root = document.getElementById('printRoot');
+    root.innerHTML = buildSheet();
+    window.print();
+  }
+  function previewSheet() {
+    var root = document.getElementById('printRoot');
+    root.innerHTML = buildSheet();
+    document.body.classList.add('preview');
+  }
+
+  /* ---------- الأحداث ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]');
+    if (!t) { if (e.target === modal) closeModal(); return; }
+    var act = t.dataset.act;
+    var d = dayData(S.date, true);
+
+    switch (act) {
+      case 'tab': S.tab = t.dataset.tab; render(); break;
+      case 'pick': S.date = t.dataset.date; S.entry = null; render(); break;
+      case 'week': S.date = C.addDays(S.date, Number(t.dataset.d)); S.entry = null; render(); break;
+
+      case 'add-entry': S.entry = null; openEntry(null); break;
+      case 'edit-entry': S.entry = null; openEntry(t.dataset.id); break;
+      case 'entry-place': {
+        S.entry.place = t.dataset.v;
+        if (t.dataset.v === 'tile') { var epw = S.entry.workerId; S.entry = null; S.tw = null; openTileSheet(null, epw); break; }
+        openEntry(S.entry.workerId); break;
+      }
+      case 'add-tilework': S.tw = null; openTileSheet(null, null); break;
+      case 'edit-tilework': S.tw = null; openTileSheet(t.dataset.id, null); break;
+      case 'del-tilework': {
+        d.tileWork = (d.tileWork || []).filter(function (r) { return r.id !== t.dataset.id; });
+        save(); S.tw = null; closeModal(); render(); break;
+      }
+      case 'tw-role': { readTileForm(); S.tw.role = t.dataset.v; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-partner': {
+        readTileForm();
+        var pp = S.tw.partners || [];
+        var pi = pp.indexOf(t.dataset.v);
+        if (pi === -1) pp.push(t.dataset.v); else pp.splice(pi, 1);
+        S.tw.partners = pp;
+        openTileSheet(S.tw.recId, S.tw.workerId); break;
+      }
+      case 'tw-split': { readTileForm(); S.tw.split = t.dataset.v === 'full' ? 'full' : 'half'; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'save-tilework': saveTileWork(); break;
+      case 'entry-role': S.entry.role = t.dataset.v; openEntry(S.entry.workerId); break;
+      case 'entry-crew': S.entry.crewId = t.dataset.v; openEntry(S.entry.workerId); break;
+      case 'entry-takhlee': S.entry.takhlee = t.dataset.v === '1'; openEntry(S.entry.workerId); break;
+      case 'entry-charge': {
+        var ecw = S.entry.workerId;
+        var ecws = weekOfDate();
+        DB.chargeWeek[ecws] = DB.chargeWeek[ecws] || {};
+        DB.chargeWeek[ecws][ecw] = t.dataset.v || 'factory';
+        save(); openEntry(ecw); break;
+      }
+      case 'entry-truck': {
+        /* الاختيار لليوم ده بس — مش بيغيّر نوع العامل في دليل العمال */
+        S.entry.pay = t.dataset.v === 'trip' ? 'trip' : 'daily';
+        openEntry(S.entry.workerId); break;
+      }
+      case 'save-entry': saveEntry(); break;
+      case 'del-entry': {
+        if (d.entries[t.dataset.id]) { delete d.entries[t.dataset.id]; save(); }
+        S.entry = null; closeModal(); render(); break;
+      }
+      case 'copy-yesterday': copyYesterday(); break;
+
+      case 'add-trip': {
+        d.trips.push({ id: uid('t'), amount: Number(C.defaultRates(DB, weekOfDate()).truck.trip || 0), workerIds: [] });
+        save(); render(); break;
+      }
+      case 'del-trip': d.trips = d.trips.filter(function (x) { return x.id !== t.dataset.id; }); save(); render(); break;
+      case 'trip-man': {
+        d.trips.forEach(function (tr) {
+          if (tr.id !== t.dataset.id) return;
+          tr.workerIds = tr.workerIds || [];
+          var i = tr.workerIds.indexOf(t.dataset.w);
+          if (i === -1) tr.workerIds.push(t.dataset.w); else tr.workerIds.splice(i, 1);
+        });
+        save(); render(); break;
+      }
+
+      case 'add-advance': openAdvanceForm(false); break;
+      case 'advance-next': openAdvanceForm(true); break;
+      case 'quick': { var q = document.getElementById('a-amount'); if (q) q.value = t.dataset.v; break; }
+      case 'save-advance': {
+        var wid = document.getElementById('a-worker').value;
+        var amt = Number(document.getElementById('a-amount').value);
+        if (!wid || !amt) { alert('اختار العامل واكتب المبلغ'); return; }
+        var nw = document.getElementById('a-nextweek');
+        var rec = { id: uid('a'), workerId: wid, date: S.date, amount: amt };
+        if (nw && nw.checked) rec.week = C.addDays(C.weekStartOf(S.date), 7);
+        DB.advances.push(rec);
+        save(); closeModal(); render(); break;
+      }
+      case 'del-advance': DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; }); save(); render(); break;
+
+      case 'cloud-login': {
+        var em = (document.getElementById('cl-email').value || '').trim();
+        var code = (document.getElementById('cl-code').value || '').trim();
+        if (!em || !code) { alert('اكتب الإيميل والكود'); return; }
+        window.Cloud.signIn(em, code).then(function () {
+          return window.Cloud.syncNow(DB, applyRemote);
+        }).then(function (r) {
+          alert(r === 'pulled' ? 'اتصلت بالسحابة، وبيانات السحابة أحدث فاتحمّلت.' : 'اتصلت بالسحابة.');
+          render();
+        }).catch(function (e) { alert(window.Cloud.friendly(e)); });
+        break;
+      }
+      case 'cloud-sync': {
+        window.Cloud.syncNow(DB, applyRemote).then(function (r) {
+          alert(r === 'pulled' ? 'نزّلت أحدث نسخة من السحابة' : r === 'pushed' || r === 'pushed-first' ? 'طلّعت نسختك للسحابة' : r === 'error' ? 'مش قادر أزامن دلوقتي' : 'كله متزامن');
+          render();
+        });
+        break;
+      }
+      case 'cloud-changepass': {
+        var cur = document.getElementById('cl-cur').value || '';
+        var n1 = document.getElementById('cl-new').value || '';
+        var n2 = document.getElementById('cl-new2').value || '';
+        if (n1.length < 6) { alert('الكود الجديد ٦ حروف على الأقل'); return; }
+        if (n1 !== n2) { alert('الكود الجديد مش زي التاني'); return; }
+        window.Cloud.changeCode(cur, n1).then(function () {
+          alert('الكود اتغيّر. الكود القديم بقى مش شغال.');
+          render();
+        }).catch(function (e) { alert(e.message || 'مش قادر أغيّر الكود'); });
+        break;
+      }
+      case 'cloud-logout': window.Cloud.signOut().then(function () { render(); }); break;
+      case 'add-fitem': openFitemForm(); break;
+      case 'save-fitem': {
+        var fl = (document.getElementById('fi-label').value || '').trim();
+        var fa = Number(document.getElementById('fi-amount').value);
+        var fs = document.getElementById('fi-sign');
+        if (!fl || !fa) { alert('اكتب اسم البند والمبلغ'); return; }
+        DB.factoryItems.push({ id: uid('f'), week: weekOfDate(), label: fl, amount: (fs && fs.value === '-1' ? -fa : fa) });
+        save(); closeModal(); render(); break;
+      }
+      case 'del-fitem': DB.factoryItems = DB.factoryItems.filter(function (x) { return x.id !== t.dataset.id; }); save(); render(); break;
+      case 'add-oneoff': openOneoffForm(); break;
+      case 'save-oneoff': {
+        var nm = (document.getElementById('o-name').value || '').trim();
+        var oa = Number(document.getElementById('o-amount').value);
+        var od = document.getElementById('o-date').value || S.date;
+        if (!nm || !oa) { alert('اكتب الاسم والمبلغ'); return; }
+        var oc = document.getElementById('o-crew');
+        DB.oneoffs.push({ id: uid('o'), name: nm, date: od, amount: oa, crewId: oc && oc.value ? oc.value : null });
+        save(); closeModal(); render(); break;
+      }
+      case 'del-oneoff': DB.oneoffs = DB.oneoffs.filter(function (o) { return o.id !== t.dataset.id; }); save(); render(); break;
+
+      case 'add-extra': openExtraForm(t.dataset.target || 'worker', t.dataset.id); break;
+      case 'x-target': openExtraForm(t.dataset.v, S.extra && S.extra.crewId); break;
+      case 'x-crew': S.extra.crewId = t.dataset.v; openExtraForm('crew', t.dataset.v); break;
+      case 'x-label': { var li = document.getElementById('x-label'); if (li) li.value = t.dataset.v; break; }
+      case 'x-sign': {
+        S.extra.sign = Number(t.dataset.v);
+        Array.prototype.forEach.call(modalCard.querySelectorAll('[data-act="x-sign"]'), function (b) { b.classList.toggle('on', Number(b.dataset.v) === S.extra.sign); });
+        break;
+      }
+      case 'save-extra': {
+        var label = (document.getElementById('x-label').value || '').trim();
+        var xa = Number(document.getElementById('x-amount').value);
+        if (!label || !xa) { alert('اكتب اسم البند والمبلغ'); return; }
+        var rec2 = { id: uid('x'), week: C.weekStartOf(S.date), label: label, amount: xa * (S.extra.sign || 1) };
+        if (S.extra.target === 'crew') { rec2.target = 'crew'; rec2.crewId = S.extra.crewId; }
+        else { rec2.target = 'worker'; rec2.workerId = document.getElementById('x-worker').value; }
+        DB.extras.push(rec2);
+        save(); S.extra = null; closeModal(); render(); break;
+      }
+      case 'del-extra': DB.extras = DB.extras.filter(function (x) { return x.id !== t.dataset.id; }); save(); render(); break;
+
+      case 'new': openWorkerForm(null); break;
+      case 'edit': openWorkerForm(t.dataset.id); break;
+      case 'close': S.entry = null; S.form = null; closeModal(); break;
+      case 'save-worker': saveWorker(); break;
+      case 'worker-off': {
+        var ww = workerById(S.editing);
+        if (ww) { ww.active = ww.active === false; save(); }
+        S.form = null; closeModal(); render(); break;
+      }
+      case 'f-place': { S.form = readForm(); S.form.defPlace = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-role': { S.form = readForm(); S.form.defRole = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-crew': { S.form = readForm(); S.form.crewId = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-pay': { S.form = readForm(); S.form.payType = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-charge': { S.form = readForm(); S.form.chargeTo = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'charge-week': {
+        /* بيتعالج في حدث التغيير تحت — الضغط لوحده بياخد القيمة القديمة */
+        break;
+      }
+      case 'f-sharetype': { S.form = readForm(); S.form.shareType = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-truck': { S.form = readForm(); S.form.payType = t.dataset.v === 'trip' ? 'trip' : 'daily'; openWorkerForm(S.editing, S.form); break; }
+
+      case 'crew-add': {
+        DB.settings.crews.push({ id: uid('c'), name: 'طقم جديد', rate: 0 });
+        save(); render(); break;
+      }
+      case 'crew-del': {
+        if (!confirm('تحذف الطقم؟ الأعضاء هيفضلوا من غير طقم.')) return;
+        DB.settings.crews = DB.settings.crews.filter(function (c) { return c.id !== t.dataset.id; });
+        DB.workers.forEach(function (w) { if (w.crewId === t.dataset.id) w.crewId = null; });
+        save(); render(); break;
+      }
+
+      case 'extra-name-add': DB.settings.extraNames = (DB.settings.extraNames || []).concat(['بند جديد']); save(); render(); break;
+      case 'extra-name-del': DB.settings.extraNames.splice(Number(t.dataset.i), 1); save(); render(); break;
+
+      case 'export': {
+        var blob = new Blob([JSON.stringify(DB, null, 2)], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'agoor-backup-' + C.todayStr() + '.json';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        break;
+      }
+      case 'import': {
+        var inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = 'application/json,.json';
+        inp.style.position = 'fixed'; inp.style.left = '-9999px';
+        document.body.appendChild(inp);
+        inp.onchange = function () {
+          var f = inp.files[0]; if (!f) return;
+          var fr = new FileReader();
+          fr.onload = function () {
+            try {
+              var obj = JSON.parse(fr.result);
+              if (!obj.workers || !obj.settings) throw new Error('bad');
+              if (!confirm('هيتم استبدال البيانات الحالية بالنسخة دي. تمام؟')) return;
+              var fromV = Number(obj.v || 1);
+              DB = normalize(fromV <= 1 ? migrate(obj) : migrateDb(obj, fromV));
+              window.__AG.DB = DB;
+              save(); render(); alert('تم استيراد النسخة.');
+            } catch (err) { alert('الملف مش صالح.'); }
+            if (inp.parentNode) inp.parentNode.removeChild(inp);
+          };
+          fr.readAsText(f);
+        };
+        inp.click(); break;
+      }
+      case 'clear': {
+        if (!confirm('هيتم مسح كل العمال والبيانات. متأكد؟')) return;
+        if (!confirm('آخر تأكيد: مفيش رجوع بعد المسح غير بنسخة احتياطية.')) return;
+        DB = emptyDB(); window.__AG.DB = DB; save(); render(); break;
+      }
+      case 'print': printSheet(); break;
+    }
+  });
+
+  /* الحقول الرقمية بتتحفظ أول ما تتغيّر */
+  document.addEventListener('input', function (e) {
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.dataset.act;
+    var d = dayData(S.date, true);
+    if (act === 'tilework-metres') {
+      var trec = (d.tileWork || []).filter(function (r) { return r.id === t.dataset.id; })[0];
+      if (trec) {
+        trec.metres = t.value; save();
+        var tinfo = tileRecordInfo(trec, C.defaultRates(DB, weekOfDate()), weekOfDate());
+        var tamt = t.parentElement.querySelector('.amt');
+        if (tamt) tamt.textContent = fmt(tinfo.total) + ' ج';
+        var twho = t.parentElement.parentElement.querySelector('.twwho');
+        if (twho) twho.innerHTML = tinfo.who + (tinfo.sub ? ' · ' + esc(tinfo.sub) : '');
+      }
+    } else if (act === 'crew-metres') {
+      var ccid = t.dataset.crew, pid = t.dataset.prod;
+      if (!d.crewMetres[ccid] || typeof d.crewMetres[ccid] !== 'object') d.crewMetres[ccid] = {};
+      d.crewMetres[ccid][pid] = t.value; save();
+      var rates2 = C.defaultRates(DB, weekOfDate());
+      var rt2 = ((rates2.crews || {})[ccid] || {})[pid];
+      if (rt2 === undefined) rt2 = 0;
+      var amt2 = t.parentElement.querySelector('.amt');
+      if (amt2) amt2.textContent = fmt((Number(t.value) || 0) * Number(rt2)) + ' ج';
+      var blk = t.closest('.crewblock');
+      if (blk) {
+        var sum = 0;
+        blk.querySelectorAll('[data-act="crew-metres"]').forEach(function (inp) {
+          var r3 = ((rates2.crews || {})[inp.dataset.crew] || {})[inp.dataset.prod] || 0;
+          sum += (Number(inp.value) || 0) * Number(r3);
+        });
+        var el = blk.querySelector('.crewsum b');
+        if (el) el.textContent = fmt(sum) + ' ج';
+      }
+    } else if (act === 'wsearch') {
+      var q = t.value.trim();
+      document.querySelectorAll('.wrow').forEach(function (row) {
+        row.style.display = (!q || (row.dataset.name || '').indexOf(q) !== -1) ? '' : 'none';
+      });
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    /* اختيار العامل في نافذة تسجيل اليوم: مالوش data-act، فلازم يتعامل قبل الفلتر */
+    if (e.target && e.target.id === 'e-worker') {
+      if (S.entry) { S.entry.workerId = e.target.value; openEntry(e.target.value); }
+      return;
+    }
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.dataset.act;
+    var ws = weekOfDate();
+    if (act === 'rate') {
+      /* خانة السعر لو اتفضّت ما بتصفّرش السعر — بترجع للي كان */
+      if (String(t.value).trim() === '') { render(); return; }
+      setRate(t.dataset.key, t.value, C.weekStartOf(C.todayStr())); render();
+    }
+    else if (act === 'charge-week') {
+      var cwid = t.dataset.id;
+      var cws = weekOfDate();
+      DB.chargeWeek[cws] = DB.chargeWeek[cws] || {};
+      DB.chargeWeek[cws][cwid] = t.value || 'factory';
+      save(); render();
+    }
+    else if (act === 'crew-name') { var c = crewById(t.dataset.id); if (c) { c.name = t.value; save(); } }
+    else if (act === 'prod-name') {
+      var pc = crewById(t.dataset.crew);
+      var pr2 = pc && (pc.products || []).filter(function (x) { return x.id === t.dataset.prod; })[0];
+      if (pr2) { pr2.name = t.value; save(); }
+    }
+    else if (act === 'prod-add') {
+      var pc2 = crewById(t.dataset.crew);
+      if (pc2) {
+        pc2.products = pc2.products || [];
+        var nid = 'p' + (Date.now().toString(36).slice(-4));
+        pc2.products.push({ id: nid, name: 'منتج جديد', rate: 0 });
+        save(); render();
+      }
+    }
+    else if (act === 'prod-del') {
+      var pc3 = crewById(t.dataset.crew);
+      if (pc3) { pc3.products = (pc3.products || []).filter(function (x) { return x.id !== t.dataset.prod; }); save(); render(); }
+    }
+    else if (act === 'crew-owner') {
+      var co = crewById(t.dataset.id);
+      if (co) { co.ownerId = t.value || null; save(); render(); }
+    }
+    else if (act === 'set') { DB.settings[t.dataset.k] = t.value; save(); }
+    else if (act === 'extra-name') { DB.settings.extraNames[Number(t.dataset.i)] = t.value; save(); }
+    else if (act === 'trip-amount') {
+      var d = dayData(S.date, true);
+      d.trips.forEach(function (tr) { if (tr.id === t.dataset.id) tr.amount = Number(t.value || 0); });
+      save(); render();
+    }
+    else if (act === 'entry-metres' || act === 'crew-metres') { render(); }
+  });
+
+  /* ---------- بيانات تجريبية ---------- */
+  function demoDB() {
+    var ws = C.weekStartOf(C.todayStr());
+    var days = C.workDays(ws);
+    var db = emptyDB();
+    db.settings.tileRates = { bresta: 25, makana: 20, ardiya: 18, gali: 30, taneem: 15 };
+    db.settings.crews = [
+      { id: 'c1', name: 'طقم محمد شعبان', rate: 17, ownerId: null,
+        products: [{ id: 'p1', name: 'إنترلوك', rate: 17 }, { id: 'p2', name: 'بندورة', rate: 10 }] },
+      { id: 'c2', name: 'طقم عبده مناور', rate: 15, ownerId: null,
+        products: [{ id: 'p1', name: 'إنترلوك', rate: 15 }, { id: 'p2', name: 'بندورة', rate: 10 }] }];
+    var W = function (name, place, role, payType, crewId, shareValue, servesId, rate) {
+      var w = { id: uid('w'), name: name, defPlace: place, defRole: role, payType: payType, rate: rate === undefined ? '' : rate, rateFrom: '2000-01-01',
+                crewId: crewId || null, shareType: 'pct', shareValue: shareValue === undefined ? '' : shareValue,
+                servesId: servesId || '', active: true };
+      db.workers.push(w); return w;
+    };
+    var sabry = W('صابر محمد', 'tile', 'bresta', 'metre');
+    var ragab = W('رجب عبدالله', 'tile', 'makana', 'metre');
+    var hasan = W('حسن علي', 'tile', 'ardiya', 'metre', null, '', sabry.id);
+    var mostafa = W('مصطفى كمال', 'tile', 'ardiya', 'metre', null, '', sabry.id);
+    var sid = W('سيد إبراهيم', 'tile', 'gali', 'metre');
+    var amr = W('عمرو سالم', 'tile', 'taneem', 'metre');
+    var m1 = W('محمد شعبان', 'interlock', null, 'share', 'c1', '');
+    var m2 = W('عيد رمضان', 'interlock', null, 'daily', 'c1', '', null, 350);
+    var m3 = W('كريم فتحي', 'interlock', null, 'daily', 'c1', '', null, 450);
+    var m4 = W('سيد عبدالعال', 'interlock', null, 'daily', 'c1', '', null, 100);
+    var m5 = W('عبده مناور', 'interlock', null, 'owner', 'c2', '');
+    var m6 = W('طارق سليم', 'interlock', null, 'covered', 'c2', '');
+    var m7 = W('إبراهيم فؤاد', 'interlock', null, 'covered', 'c2', '');
+    var m8 = W('حسام الدين', 'interlock', null, 'covered', 'c2', '');
+    db.settings.crews[0].ownerId = m1.id;
+    db.settings.crews[1].ownerId = m5.id;
+    var drv = W('درويش عبداللطيف', 'truck', null, 'daily');
+    var wrk = W('عاطف سعد', 'truck', null, 'trip');
+    var wrk2 = W('سامح رشاد', 'truck', null, 'trip');
+
+    var tm = [120, 95, 140, 110, 130, 80];
+    var c1m = [70, 75, 80, 65, 70, 0];
+    var c2m = [45, 50, 55, 50, 40, 0];
+    days.forEach(function (dt, i) {
+      var d = { tileWork: [], entries: {}, crewMetres: {}, trips: [] };
+      /* بريستا: صابر وفردَي الأرضية اللي بيخدموه في نفس السطر */
+      d.tileWork.push({ id: uid('tw'), role: 'bresta', metres: tm[i], workers: [sabry.id, hasan.id, mostafa.id], split: 'half' });
+      if (i !== 3) d.tileWork.push({ id: uid('tw'), role: 'makana', metres: tm[i] - 20, workers: [ragab.id], split: 'half' });
+      /* جالي وتنعيم: سيد بيعمل الاتنين في نفس اليوم، والتنعيم ساعات معاه عمرو على نفس الأمتار */
+      d.tileWork.push({ id: uid('tw'), role: 'gali', metres: Math.round(tm[i] * 0.8), workers: [sid.id], split: 'half' });
+      d.tileWork.push({ id: uid('tw'), role: 'taneem', metres: Math.round(tm[i] * 0.6), workers: (i % 2 === 0) ? [sid.id, amr.id] : [amr.id], split: 'half' });
+      if (i === 2) d.entries[sid.id] = { place: 'interlock', crewId: 'c1' };
+      if (i === 4) d.entries[sid.id] = { place: 'truck' };
+      [m1, m2, m3, m4].forEach(function (w) { if (i < 5) d.entries[w.id] = { place: 'interlock', crewId: 'c1' }; });
+      [m5, m6, m7, m8].forEach(function (w) { if (i < 5) d.entries[w.id] = { place: 'interlock', crewId: 'c2' }; });
+      if (i === 5) { [m1, m2, m3].forEach(function (w) { d.entries[w.id] = { place: 'interlock', crewId: 'c1', takhlee: true, rate: 300 }; }); }
+      d.crewMetres.c1 = { p1: c1m[i], p2: Math.round(c1m[i] * 0.3) };
+      d.crewMetres.c2 = { p1: c2m[i], p2: Math.round(c2m[i] * 0.25) };
+      if (i < 5) d.entries[drv.id] = { place: 'truck' };
+      if (i !== 4) d.trips.push({ id: uid('t'), amount: 250, workerIds: [wrk.id] });
+      if (i % 2 === 0 && i < 5) d.trips.push({ id: uid('t'), amount: 250, workerIds: [wrk.id, wrk2.id] });
+      db.days[dt] = d;
+    });
+    db.advances.push({ id: uid('a'), workerId: m3.id, date: days[0], amount: 200 });
+    db.advances.push({ id: uid('a'), workerId: m2.id, date: days[3], amount: 300 });
+    db.advances.push({ id: uid('a'), workerId: sid.id, date: days[2], amount: 300 });
+    db.advances.push({ id: uid('a'), workerId: db.workers[2].id, date: days[1], amount: 200 });
+    db.advances.push({ id: uid('a'), workerId: drv.id, date: days[3], amount: 300 });
+    db.advances.push({ id: uid('a'), workerId: wrk.id, date: days[4], amount: 200 });
+    db.advances.push({ id: uid('a'), workerId: m5.id, date: days[5], amount: 600, week: C.addDays(ws, 7) });
+    db.extras.push({ id: uid('x'), week: ws, target: 'crew', crewId: 'c1', label: 'رص بلاطات', amount: 1000 });
+    db.extras.push({ id: uid('x'), week: ws, target: 'worker', workerId: sid.id, label: 'بدل سفر', amount: 150 });
+    db.factoryItems.push({ id: uid('f'), week: ws, label: 'تكسير العلب', amount: -400 });
+    db.oneoffs.push({ id: uid('o'), date: days[1], name: 'محمود عبد الحميد', amount: 300, crewId: 'c2' });
+    db.oneoffs.push({ id: uid('o'), date: days[4], name: 'صبي التنضيف', amount: 200, crewId: null });
+    db.v = SCHEMA;
+    return db;
+  }
+
+  function applyRemote(data) {
+    if (!data) return;
+    try { localStorage.setItem('agoor_before_cloud_pull_' + Date.now(), JSON.stringify(DB)); } catch (e) { }
+    DB = normalize(data);
+    try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { }
+    window.__AG.DB = DB;
+    render();
+  }
+
+  /* ---------- التشغيل ---------- */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () { }); });
+  }
+  render();
+  if (window.Cloud && window.Cloud.state.configured) {
+    window.Cloud.init().then(function (signed) {
+      if (signed) return window.Cloud.syncNow(DB, applyRemote);
+    });
+    window.Cloud.onChange(function () { if (S.tab === 'settings') render(); });
+  }
+  if (/[?&]print=1/.test(location.search)) previewSheet();
+  window.__AG = { DB: DB, C: C };
+})();
