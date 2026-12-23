@@ -23,6 +23,7 @@
   var listeners = [];
   var app = null, auth = null, db = null;
   var pushTimer = null;
+  var api = null;              /* الواجهة اللي بنصدّرها — الدوال بتستخدمها عشان تتّست */
 
   function notify() {
     listeners.forEach(function (f) { try { f(state); } catch (e) { } });
@@ -160,44 +161,80 @@
     });
   }
 
+  /* بيانات فاضية؟ مفيش عمال ولا يوم فيه شغل ولا أي حركة */
+  function isBlank(d) {
+    if (!d || typeof d !== 'object') return true;
+    if ((d.workers || []).length) return false;
+    var days = d.days || {};
+    var busy = Object.keys(days).some(function (k) {
+      var day = days[k] || {};
+      return Object.keys(day.entries || {}).length || (day.tileWork || []).length ||
+             (day.trips || []).length || Object.keys(day.crewMetres || {}).length ||
+             Object.keys(day.attendance || {}).length;
+    });
+    if (busy) return false;
+    return !((d.advances || []).length || (d.oneoffs || []).length ||
+             (d.extras || []).length || (d.factoryItems || []).length);
+  }
+
+  /* قرار المزامنة: مين يكسب — دالة صافية عشان تتّست لوحدها */
+  function decide(localData, remote, m) {
+    m = m || {};
+    var remoteData = remote && remote.data;
+    var localBlank = isBlank(localData);
+    if (!remoteData) return localBlank ? { action: 'same', reason: 'both-empty' } : { action: 'push-first', reason: 'no-cloud-copy' };
+    if (isBlank(remoteData)) {
+      /* السحابة فاضية: عمرها ما تمسح شغل موجود على الجهاز */
+      return localBlank ? { action: 'same', reason: 'both-empty' } : { action: 'push-first', reason: 'cloud-blank' };
+    }
+    /* السحابة فيها شغل: جهاز فاضي ما بيكتبش فوقها أبدًا */
+    if (localBlank) return { action: 'pull', reason: 'local-blank' };
+    var remoteAt = Number(remote.updatedAt || 0);
+    var lastPull = Number(m.lastPull || 0);
+    var lastLocal = Number(m.lastLocal || 0);
+    if (lastLocal > remoteAt) return { action: 'push', reason: 'local-newer' };
+    if (remoteAt > lastPull) return { action: 'pull', reason: 'cloud-newer' };
+    return { action: 'same', reason: 'in-sync' };
+  }
+
   /* اتغيّرت البيانات محليًا: طلّعها للسحابة بعد شوية */
   function localChanged(getData) {
     if (!CFG || !state.user) return;
+    /* جهاز فاضي ما يبعتش نسخة فاضية فوق السحابة — لو عايز تمسح كل حاجة، التطبيق بيبعت المسح بنفسه */
+    if (isBlank(getData())) { state.pending = false; notify(); return; }
     state.pending = true; notify();
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       var payload = getData();
+      if (isBlank(payload)) { state.pending = false; notify(); return; }
       var stamp = Date.now();
       setMeta({ lastLocal: stamp });
-      push(payload, stamp);
+      api.push(payload, stamp);
     }, 1500);
   }
 
   /* قرار الدمج عند أول فتح: الأحدث يكسب، والقديم بيتحفظ نسخة */
   function syncNow(localData, applyRemote) {
     if (!CFG || !state.user) return Promise.resolve('off');
+    clearTimeout(pushTimer);          /* مفيش طلوع معلّق وسط المزامنة */
+    state.pending = false;
     var m = meta();
-    return pull().then(function (remote) {
-      if (!remote || !remote.data) {
-        var stamp = Date.now();
-        setMeta({ lastLocal: stamp, lastPull: 0 });
-        return push(localData, stamp).then(function () { return 'pushed-first'; });
-      }
-      var remoteAt = Number(remote.updatedAt || 0);
-      var lastPull = Number(m.lastPull || 0);
-      var lastLocal = Number(m.lastLocal || 0);
-      var localNewer = lastLocal > remoteAt;
-      if (remoteAt > lastPull && !localNewer) {
-        /* السحابة أحدث: نستبدل المحلي، وبنحفظ نسخة من اللي كان على الجهاز */
-        try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), data: localData })); } catch (e) { }
-        setMeta({ lastPull: remoteAt, lastSync: Date.now() });
-        applyRemote(remote.data, remoteAt);
+    return api.pull().then(function (remote) {
+      var d = decide(localData, remote, m);
+      var stamp = Date.now();
+      if (d.action === 'pull') {
+        /* السحابة كسبت: بنحفظ نسخة الجهاز الأول، والمستخدم يقدر يرجّعها من شاشة السحابة */
+        try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: stamp, data: localData })); } catch (e) { }
+        setMeta({ lastPull: Number(remote.updatedAt || 0), lastSync: stamp, lastBackupAt: stamp });
+        applyRemote(remote.data, Number(remote.updatedAt || 0));
         return 'pulled';
       }
-      if (lastLocal > remoteAt) {
-        return push(localData, lastLocal).then(function () { return 'pushed'; });
+      if (d.action === 'push-first' || d.action === 'push') {
+        var ts = d.action === 'push' ? Math.max(Number(m.lastLocal || 0), stamp) : stamp;
+        setMeta({ lastLocal: ts, lastSync: stamp, lastPull: d.action === 'push-first' ? 0 : Number(remote.updatedAt || 0) });
+        return api.push(localData, ts).then(function () { return d.action === 'push-first' ? 'pushed-first' : 'pushed'; });
       }
-      setMeta({ lastPull: remoteAt, lastSync: Date.now() });
+      setMeta({ lastPull: Number((remote && remote.updatedAt) || 0), lastSync: stamp });
       return 'same';
     }).catch(function (e) {
       state.lastError = friendly(e);
@@ -215,10 +252,12 @@
     return 'متصل بالسحابة';
   }
 
-  g.Cloud = {
+  api = {
     state: state, init: init, signIn: signIn, signOut: signOut, changeCode: changeCode,
     pull: pull, push: push, syncNow: syncNow, localChanged: localChanged,
+    isBlank: isBlank, decide: decide,
     onChange: onChange, statusText: statusText, meta: meta, setMeta: setMeta,
     backupKey: BACKUP_KEY, friendly: friendly
   };
+  g.Cloud = api;
 })(typeof window !== 'undefined' ? window : globalThis);

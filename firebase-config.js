@@ -1,16 +1,11 @@
-/* إعدادات Firebase — مش متظبطة.
-   التطبيق شغال محلي بالكامل، والبيانات على الجهاز + النسخ الاحتياطي.
-   لما يتعمل مشروع Firebase مخصص للمصنع، بتحط هنا إعدادات التطبيق من الكونسول،
-   وبعدها المزامنة بتشتغل لوحدها.
-
-   الشكل المطلوب:
-   window.AGOOR_FIREBASE = {
-     apiKey: "...",                     // من Project settings → Your apps → Web app
-     authDomain: "<project>.firebaseapp.com",
-     projectId: "<project>",
-     storageBucket: "<project>.appspot.com",
-     messagingSenderId: "...",
-     appId: "..."                       // مفيش أي كود أو باسورد هنا — المستخدم بيكتب الإيميل والكود في التطبيق
-   };
-*/
-window.AGOOR_FIREBASE = null;
+/* إعدادات Firebase — مشروع المصنع agoor-factory (خطة Spark، من غير أي فلوس).
+   الإعدادات دي عامة بطبيعتها (بتتنزّل مع التطبيق لأي حد يفتحه) — مفيش فيها أي كود أو باسورد.
+   الدخول بيتم بإيميل وكود بيكتبهم المستخدم جوه التطبيق، والقاعدة على Firestore بتسمح للإيميل بتاعه بس. */
+window.AGOOR_FIREBASE = {
+  apiKey: "AIzaSyB-1XLtlJgbQAWDb0EKuG9b6LaIdmeNMpU",
+  authDomain: "agoor-factory.firebaseapp.com",
+  projectId: "agoor-factory",
+  storageBucket: "agoor-factory.firebasestorage.app",
+  messagingSenderId: "183129247925",
+  appId: "1:183129247925:web:a4ccbb78360f5cdea2aefc"
+};

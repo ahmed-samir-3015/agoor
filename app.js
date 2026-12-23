@@ -1307,6 +1307,13 @@
   }
 
   /* ---------- الإعدادات ---------- */
+  function cloudBackup() {
+    try {
+      var bk = JSON.parse(localStorage.getItem((window.Cloud && window.Cloud.backupKey) || 'agoor_cloud_backup') || 'null');
+      return (bk && bk.data) ? bk : null;
+    } catch (e) { return null; }
+  }
+
   function cloudCard() {
     var cl = window.Cloud;
     var html = '<section class="card"><header class="cardhead"><h2>السحابة</h2><span class="hint">' + esc(cl ? cl.statusText() : 'مش متاحة') + '</span></header>';
@@ -1324,6 +1331,12 @@
     }
     html += '<p class="note">متصل بالسحابة. أي تعديل بيطلع لوحده أول ما يكون فيه نت.</p>' +
       '<button class="btn wide" data-act="cloud-sync">زامن دلوقتي</button>' +
+      (function () {
+        var bk = cloudBackup();
+        if (!bk) return '';
+        return '<button class="btn wide" data-act="cloud-restore">استرجاع نسخة الجهاز قبل آخر سحب</button>' +
+          '<p class="note">آخر مرة السحابة كانت أحدث، اتسجلت نسخة من اللي كان على الجهاز (' + esc(new Date(bk.at).toLocaleString('ar-EG')) + '). لو السحب شال شغل لسه مسجّل هنا، الزرار ده يرجّعه.</p>';
+      })() +
       '<div class="sep"></div>' +
       '<p class="lbl2">تغيير كود الدخول</p>' +
       '<label class="fl">الكود الحالي<input id="cl-cur" type="password"></label>' +
@@ -1739,6 +1752,16 @@
         }).catch(function (e) { alert(e.message || 'مش قادر أغيّر الكود'); });
         break;
       }
+      case 'cloud-restore': {
+        var bk = cloudBackup();
+        if (!bk) { alert('مفيش نسخة محفوظة على الجهاز.'); break; }
+        if (!confirm('هترجع النسخة اللي كانت على الجهاز قبل آخر سحب من السحابة (' +
+          new Date(bk.at).toLocaleString('ar-EG') + '). اللي على السحابة مش هيتغيّر دلوقتي. تمام؟')) break;
+        DB = normalize(bk.data); window.__AG.DB = DB;
+        save(); render();
+        alert('رجعت نسخة الجهاز. لو عايز ترفعها للسحابة دوس «زامن دلوقتي».');
+        break;
+      }
       case 'cloud-logout': window.Cloud.signOut().then(function () { render(); }); break;
       case 'add-fitem': openFitemForm(); break;
       case 'save-fitem': {
@@ -1865,7 +1888,10 @@
       case 'clear': {
         if (!confirm('هيتم مسح كل العمال والبيانات. متأكد؟')) return;
         if (!confirm('آخر تأكيد: مفيش رجوع بعد المسح غير بنسخة احتياطية.')) return;
-        DB = emptyDB(); window.__AG.DB = DB; save(); render(); break;
+        DB = emptyDB(); window.__AG.DB = DB; save(); render();
+        /* المسح المتعمّد لازم يوصل للسحابة، عشان ما ترجعش البيانات لوحدها */
+        if (window.Cloud && window.Cloud.state.user) window.Cloud.push(DB, Date.now());
+        break;
       }
       case 'print': printSheet(); break;
     }
