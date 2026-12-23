@@ -118,6 +118,12 @@ main{padding:14px 12px 0;max-width:640px;margin:0 auto}
 .attrow{display:flex;align-items:center;gap:8px;padding:6px 14px;border-top:1px solid #f2eef8}
 .attrow .anm{flex:1;font-size:14.5px}
 .chip.att{padding:6px 12px;font-size:12.5px}
+.attgrp{margin:8px 12px 2px;font-size:13.5px;font-weight:800;color:#4b2a72;background:#f6f1fb;border-right:4px solid #6b3fa0;padding:4px 8px;border-radius:6px}
+.attsub{display:flex;align-items:center;gap:6px;margin:6px 14px 0;font-size:12.5px;font-weight:700;color:#6b5a86}
+.attsub .cnt{background:#efe7f8;color:#4b2a72;border-radius:8px;padding:1px 7px;font-size:11px}
+.attcrew{display:flex;align-items:center;gap:8px;margin:6px 12px 2px;padding:6px 8px;background:#faf7fe;border:1px solid #ece4f7;border-radius:10px}
+.attcrew .cnm{flex:1;font-size:14px;font-weight:800;color:#3d2159}
+.attrow.increw{margin-right:18px}
 .stsheet{max-height:82vh;overflow:auto}
 .stblock{margin:10px 0;border:1px solid #efe9f7;border-radius:12px;padding:6px 10px;background:#fcfaff}
 .stsub{font-size:12.5px;font-weight:800;color:#6b5a86;margin:8px 0 2px}

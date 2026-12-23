@@ -339,21 +339,64 @@
     });
     html += '</div>';
 
-    /* حضور النهاردة: علامة للعرض بس — مش بتدفع ولا بتخصم */
+    /* حضور النهاردة: مقسّم بالأقسام والطقم — للعرض بس، مش بيدفع ولا بيخصم */
     if (DB.workers.length) {
       var attMap = d.attendance || {};
+      var cAtt = d.crewAtt || {};
       var actW = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
       var nP = 0, nA = 0;
       actW.forEach(function (x) { if (attMap[x.id] === 'present') nP++; else if (attMap[x.id] === 'absent') nA++; });
-      html += '<section class="card attcard"><header class="cardhead"><h2>حضور النهاردة</h2><span class="hint">' +
-        nP + ' حضر · ' + nA + ' غاب' + ((actW.length - nP - nA) ? ' · ' + (actW.length - nP - nA) + ' لسه' : '') + '</span></header>';
-      actW.forEach(function (x) {
+      function attRow(x) {
         var stt = attMap[x.id] || '';
-        html += '<div class="attrow"><span class="anm">' + esc(x.name) + '</span>' +
+        return '<div class="attrow"><span class="anm">' + esc(x.name) + '</span>' +
           '<button class="chip att' + (stt === 'present' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="present">حضر</button>' +
           '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
-      });
-      html += '<p class="note">علامة الحضور للعرض بس — مش بتدفع ولا بتخصم، ومش بتغيّر أي حساب.</p></section>';
+      }
+      function attGroup(title) { return '<div class="attgrp">' + esc(title) + '</div>'; }
+      html += '<section class="card attcard"><header class="cardhead"><h2>حضور النهاردة</h2><span class="hint">' +
+        nP + ' حضر · ' + nA + ' غاب' + ((actW.length - nP - nA) ? ' · ' + (actW.length - nP - nA) + ' لسه' : '') + '</span></header>';
+
+      /* مصنع البلاط: كل دور لوحده */
+      var tileW = actW.filter(function (x) { return (x.defPlace || 'tile') === 'tile'; });
+      if (tileW.length) {
+        html += attGroup('مصنع البلاط');
+        TILE_ROLES.forEach(function (r) {
+          var grp = tileW.filter(function (x) { return (x.defRole || 'gali') === r.id; });
+          if (!grp.length) return;
+          html += '<div class="attsub">' + esc(r.name) + ' <span class="cnt">' + grp.length + '</span></div>';
+          grp.forEach(function (x) { html += attRow(x); });
+        });
+      }
+
+      /* الإنترلوك: الطقم الأول، وبعده أفراده */
+      var interW = actW.filter(function (x) { return x.defPlace === 'interlock'; });
+      if (interW.length) {
+        html += attGroup('مصنع الانترلوك');
+        (DB.settings.crews || []).forEach(function (c) {
+          var mem = interW.filter(function (x) { return x.crewId === c.id; });
+          var cst = cAtt[c.id] || '';
+          html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span>' +
+            '<button class="chip att' + (cst === 'present' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="present">جه</button>' +
+            '<button class="chip att' + (cst === 'absent' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="absent">مجاش</button></div>';
+          mem.forEach(function (x) { html += attRow(x); });
+        });
+        var loose = interW.filter(function (x) {
+          return !(DB.settings.crews || []).some(function (c) { return c.id === x.crewId; });
+        });
+        if (loose.length) {
+          html += '<div class="attsub">من غير طقم <span class="cnt">' + loose.length + '</span></div>';
+          loose.forEach(function (x) { html += attRow(x); });
+        }
+      }
+
+      /* العربية */
+      var truckW = actW.filter(function (x) { return x.defPlace === 'truck'; });
+      if (truckW.length) {
+        html += attGroup('العربية');
+        truckW.forEach(function (x) { html += attRow(x); });
+      }
+
+      html += '<p class="note">علامة الحضور للعرض بس — مش بتدفع ولا بتخصم، ومش بتغيّر أي حساب. «جه» و«مجاش» على الطقم علامة للطقم كله، وكل واحد تحت الطقم ليه علامته لوحده.</p></section>';
     }
 
     if (!DB.workers.length) {
@@ -1699,6 +1742,13 @@
         save(); render(); break;
       }
 
+      case 'catt': {
+        var cw = t.dataset.c, cv = t.dataset.v;
+        var cd = dayData(S.date, true);
+        cd.crewAtt = cd.crewAtt || {};
+        if (cd.crewAtt[cw] === cv) delete cd.crewAtt[cw]; else cd.crewAtt[cw] = cv;
+        save(); render(); break;
+      }
       case 'att': {
         var aw = t.dataset.w, av = t.dataset.v;
         var ad = dayData(S.date, true);
