@@ -3,6 +3,17 @@
   'use strict';
 
   var R = function (x) { return Math.round((Number(x) + Number.EPSILON) * 100) / 100; };
+  /* قسمة مبلغ على عدد: النصيب ثابت، والباقي من التقريب على أول واحد عشان الإجمالي يفضل مظبوط */
+  function splitEven(total, n) {
+    n = Number(n) || 0;
+    if (n <= 0) return [];
+    var t = R(total);
+    var base = R(t / n);
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(base);
+    out[0] = R(t - R(base * (n - 1)));
+    return out;
+  }
   var pad = function (n) { return String(n).padStart(2, '0'); };
   var DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -77,7 +88,8 @@
   /* سعر اليوم للعامل: سعره الخاص لو حاطه، وإلا سعر الدور/القسم الساري في الأسبوع */
   function rateFor(w, rates, role, weekStart) {
     var own = (w.rate !== null && w.rate !== undefined && w.rate !== '') ? Number(w.rate) : null;
-    var ownOk = own !== null && (!weekStart || !w.rateFrom || String(weekStart) >= String(w.rateFrom));
+    /* السعر الخاص بيسري من أسبوع التغيير نفسه، والأسابيع اللي قبله تفضل بسعرها القديم */
+    var ownOk = own !== null && (!weekStart || !w.rateFrom || weekStartOf(w.rateFrom) <= String(weekStart));
     var R2 = rates || { tile: {}, crews: {}, truck: {} };
     if (role && (R2.tile || {})[role] !== undefined) {
       if (ownOk && (w.defRole === role || !w.defRole)) return own;
@@ -216,7 +228,7 @@
           return hw && hw.servesId && ids.indexOf(hw.servesId) !== -1;
         });
         var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
-        var each = (rec.split === 'full') ? m : (sharers.length ? R(m / sharers.length) : m);
+        var shares = (rec.split === 'full') ? null : splitEven(m, sharers.length);
         ids.forEach(function (wid) {
           var w = byIdDay[wid];
           var row = rows[wid];
@@ -224,7 +236,7 @@
           var isHelper = helpers.indexOf(wid) !== -1;
           var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
           var rate = rateFor(w, rates, role, weekStart);
-          var mm = isHelper ? m : each;
+          var mm = isHelper ? m : (shares ? shares[sharers.indexOf(wid)] : m);
           row.tileDays++; row.days++;
           row.tileMetres = R(row.tileMetres + mm);
           row.tileAmt = R(row.tileAmt + mm * rate);
@@ -271,10 +283,11 @@
       (d.trips || []).forEach(function (tr) {
         var ids = tr.workerIds || [];
         if (!ids.length) return;
-        ids.forEach(function (wid) {
+        var tripShares = splitEven(Number(tr.amount || 0), ids.length);
+        ids.forEach(function (wid, ti) {
           var row = rows[wid];
           if (!row) return;
-          var share = R(Number(tr.amount || 0) / ids.length);
+          var share = tripShares[ti];
           row.trips++; row.days++;
           row.truckAmt = R(row.truckAmt + share);
           var wn = ((db.workers || []).filter(function (x) { return x.id === wid; })[0] || {}).name || '';
@@ -457,8 +470,8 @@
         });
         var rest = pres.filter(function (m) { return !m.hasShare; });
         if (rest.length) {
-          var each = R((c.remainder - used) / rest.length);
-          rest.forEach(function (m) { m.share = each; });
+          var restShares = splitEven(R(c.remainder - used), rest.length);
+          rest.forEach(function (m, i) { m.share = restShares[i]; });
         }
         c.assigned = R(pres.reduce(function (s, m) { return R(s + m.share); }, 0));
         c.split = rest.length ? 'equal' : 'typed';
@@ -507,12 +520,12 @@
             });
             var rest = pres.filter(function (m) { return !m.hasShare; });
             if (rest.length) {
-              var each = R((amt - used) / rest.length);
-              rest.forEach(function (m) { m.extra = R((m.extra || 0) + each); line.shares.push({ id: m.id, name: m.name, amount: each }); });
+              var restEx = splitEven(R(amt - used), rest.length);
+              rest.forEach(function (m, i) { m.extra = R((m.extra || 0) + restEx[i]); line.shares.push({ id: m.id, name: m.name, amount: restEx[i] }); });
             }
           } else {
-            var each2 = R(amt / pres.length);
-            pres.forEach(function (m) { m.extra = R((m.extra || 0) + each2); line.shares.push({ id: m.id, name: m.name, amount: each2 }); });
+            var exShares = splitEven(amt, pres.length);
+            pres.forEach(function (m, i) { m.extra = R((m.extra || 0) + exShares[i]); line.shares.push({ id: m.id, name: m.name, amount: exShares[i] }); });
           }
         } else if (c.ownerId) {
           line.owner = c.ownerName;
@@ -596,7 +609,7 @@
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, metresOf: metresOf, computeWeek: computeWeek,
-    weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork,
+    weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;

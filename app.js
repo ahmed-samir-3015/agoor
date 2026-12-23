@@ -56,6 +56,18 @@
                       { id: 'p2', name: 'بندورة', rate: 10 }];
       }
     });
+    /* بيانات قديمة: أمتار الطقم كانت رقم واحد — بنحولها لأول منتج عشان تبان في الشاشة */
+    Object.keys(db.days || {}).forEach(function (dt) {
+      var cm = db.days[dt] && db.days[dt].crewMetres;
+      if (!cm) return;
+      Object.keys(cm).forEach(function (cid) {
+        var v = cm[cid];
+        if (v === null || v === undefined || typeof v === 'object') return;
+        var cr = (db.settings.crews || []).filter(function (c) { return c.id === cid; })[0];
+        var pid = (cr && cr.products && cr.products[0] && cr.products[0].id) || 'p1';
+        cm[cid] = {}; cm[cid][pid] = Number(v || 0);
+      });
+    });
     return db;
   }
   /* تحويل بيانات النسخة القديمة: كل عامل كان في قسم واحد وكل يوم فيه حضور وأمتار */
@@ -204,6 +216,18 @@
     return d;
   }
   function crewById(id) { return (DB.settings.crews || []).filter(function (c) { return c.id === id; })[0]; }
+  /* طريقة حساب يوم العربية بتتسجل مع اليوم نفسه؛ لو اليوم قديم ومفيهوش تسجيل بنرجع لنوع العامل */
+  function truckPayMode(e, w) {
+    if (e && (e.pay === 'trip' || e.pay === 'daily')) return e.pay;
+    return (w && w.payType === 'trip') ? 'trip' : 'daily';
+  }
+  /* لما يتغيّر نوع عامل العربية، أيامه القديمة اللي متسجلش نوعها بتاخد النوع القديم */
+  function stampTruckDays(wid, mode) {
+    Object.keys(DB.days || {}).forEach(function (dt) {
+      var e = DB.days[dt] && DB.days[dt].entries && DB.days[dt].entries[wid];
+      if (e && e.place === 'truck' && !e.pay) e.pay = mode === 'trip' ? 'trip' : 'daily';
+    });
+  }
   /* اختيار تحميل اليومية: طقم أو المصنع — لكل أسبوع */
   function chargeSelect(wid, fallback) {
     var ws = weekOfDate();
@@ -336,7 +360,7 @@
       var e = d.entries[wid], w = workerById(wid);
       if (!w || !e) return;
       if (e.place === 'interlock' && w.payType === 'daily') todayTotal += C.crewWage(DB, w, ws);
-      else if (e.place === 'truck' && w.payType !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
+      else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
     });
     (d.trips || []).forEach(function (tr) { todayTotal += Number(tr.amount || 0); });
 
@@ -356,7 +380,7 @@
       if (!w || !e) return;
       var tag = PLACE[e.place] || '';
       if (e.place === 'interlock') { var cc = crewById(e.crewId || w.crewId); tag += cc ? ' · ' + cc.name : ''; }
-      if (e.place === 'truck') tag += w.payType === 'trip' ? ' · نقلة' : ' · يومية';
+      if (e.place === 'truck') tag += truckPayMode(e, w) === 'trip' ? ' · نقلة' : ' · يومية';
       var amount = 0, extra = '';
       if (e.place === 'interlock') {
         if (e.takhlee) { extra = 'تخليع'; amount = Number(e.rate || 0); }
@@ -365,7 +389,7 @@
         else if (w.payType === 'owner') extra = 'مسؤول الطقم';
         else extra = 'على شير الطقم';
       }
-      else if (e.place === 'truck') { amount = w.payType === 'trip' ? 0 : C.rateFor(w, rates, 'driver', ws); if (w.payType === 'trip') extra = 'بالنقلات'; }
+      else if (e.place === 'truck') { var tpm = truckPayMode(e, w); amount = tpm === 'trip' ? 0 : C.rateFor(w, rates, 'driver', ws); if (tpm === 'trip') extra = 'بالنقلات'; }
       html += '<div class="prow on">' +
         '<button class="who" data-act="edit-entry" data-id="' + wid + '"><span class="nm">' + esc(w.name) + '</span><span class="tag">' + esc(tag) + '</span></button>' +
         (extra ? '<span class="inherited">' + esc(extra) + '</span>' : '') +
@@ -466,12 +490,13 @@
       return hw && hw.servesId && ids.indexOf(hw.servesId) !== -1;
     });
     var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
-    var each = (rec.split === 'full') ? m : (sharers.length ? m / sharers.length : m);
+    var shares = (rec.split === 'full') ? null : C.splitEven(m, sharers.length);
+    var each = (rec.split === 'full') ? m : (shares.length ? shares[0] : m);
     var total = 0;
     var names = ids.map(function (id) {
       var w = workerById(id);
       var isHelper = helpers.indexOf(id) !== -1;
-      var mm = isHelper ? m : each;
+      var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
       var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
       total += mm * C.rateFor(w, rates, role, ws);
       return esc(w.name) + (isHelper ? ' (أرضية)' : '');
@@ -567,7 +592,8 @@
     var takhlee = !!((S.entry && S.entry.takhlee) || (existing && existing.takhlee));
     var tRate = (S.entry && S.entry.rate !== undefined && S.entry.rate !== '') ? S.entry.rate
       : ((existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300));
-    S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate };
+    var payMode = (st && (st.pay === 'trip' || st.pay === 'daily')) ? st.pay : truckPayMode(existing, w);
+    S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode };
 
     var html = '<div class="sheet"><h2>' + (existing ? 'تعديل شغل اليوم' : 'تسجيل شغل اليوم') + '</h2>' +
       '<label class="fl">العامل<select id="e-worker">' +
@@ -592,9 +618,9 @@
         : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>');
     } else {
       html += '<div class="fl"><span class="lbl">الحساب</span><div class="chips">' +
-        '<button class="chip' + (w.payType !== 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="daily">سواق — يومية ' + fmt(rates.truck.driver) + ' ج</button>' +
-        '<button class="chip' + (w.payType === 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="trip">عامل — بالنقلة</button>' +
-        '</div></div><p class="note">العامل بالنقلة مش محتاج تسجيل هنا، بيتحسب من «نقلات العربية» تحت.</p>';
+        '<button class="chip' + (payMode !== 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="daily">سواق — يومية ' + fmt(rates.truck.driver) + ' ج</button>' +
+        '<button class="chip' + (payMode === 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="trip">عامل — بالنقلة</button>' +
+        '</div></div><p class="note">العامل بالنقلة مش محتاج تسجيل هنا، بيتحسب من «نقلات العربية» تحت. الاختيار ده لليوم ده بس، ونوع العامل في «العمال» ما بيتغيرش.</p>';
     }
 
     html += '<div class="sheet-actions">' +
@@ -613,7 +639,7 @@
     var w = workerById(wid);
     if (!w) return;
     d.entries[wid] = { place: st.place };
-    if (st.place === 'truck') d.entries[wid].pay = (w.payType === 'trip') ? 'trip' : 'daily';
+    if (st.place === 'truck') d.entries[wid].pay = (st.pay === 'trip') ? 'trip' : 'daily';
     if (st.place === 'interlock') {
       d.entries[wid].crewId = st.crewId || w.crewId || null;
       if (st.takhlee) {
@@ -1043,7 +1069,10 @@
         if (pt3 !== 'owner' && c.ownerId === w.id && (c.id === w.crewId || c.id === oldCrew)) c.ownerId = null;
       });
     } else if (f.defPlace === 'truck') {
-      w.payType = f.payType === 'trip' ? 'trip' : 'daily';
+      var newPay = f.payType === 'trip' ? 'trip' : 'daily';
+      /* قبل ما نغيّر نوعه: نثبّت الأيام القديمة اللي اتسجلت بنوعه القديم عشان ما تتغيرش بعد كده */
+      if (w.payType && w.payType !== newPay) stampTruckDays(w.id, w.payType);
+      w.payType = newPay;
       w.crewId = null; w.shareValue = ''; w.servesId = '';
     } else {
       w.payType = 'metre'; w.crewId = null; w.shareValue = '';
@@ -1454,8 +1483,8 @@
       case 'entry-crew': S.entry.crewId = t.dataset.v; openEntry(S.entry.workerId); break;
       case 'entry-takhlee': S.entry.takhlee = t.dataset.v === '1'; openEntry(S.entry.workerId); break;
       case 'entry-truck': {
-        var w0 = workerById(S.entry.workerId);
-        if (w0) { w0.payType = t.dataset.v === 'trip' ? 'trip' : 'daily'; save(); }
+        /* الاختيار لليوم ده بس — مش بيغيّر نوع العامل في دليل العمال */
+        S.entry.pay = t.dataset.v === 'trip' ? 'trip' : 'daily';
         openEntry(S.entry.workerId); break;
       }
       case 'save-entry': saveEntry(); break;
@@ -1585,10 +1614,8 @@
       case 'f-pay': { S.form = readForm(); S.form.payType = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
       case 'f-charge': { S.form = readForm(); S.form.chargeTo = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
       case 'charge-week': {
-        var cwid = t.dataset.id;
-        DB.chargeWeek[weekOfDate()] = DB.chargeWeek[weekOfDate()] || {};
-        DB.chargeWeek[weekOfDate()][cwid] = t.value || 'factory';
-        save(); render(); break;
+        /* بيتعالج في حدث التغيير تحت — الضغط لوحده بياخد القيمة القديمة */
+        break;
       }
       case 'f-sharetype': { S.form = readForm(); S.form.shareType = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
       case 'f-truck': { S.form = readForm(); S.form.payType = t.dataset.v === 'trip' ? 'trip' : 'daily'; openWorkerForm(S.editing, S.form); break; }
@@ -1631,6 +1658,7 @@
               if (!confirm('هيتم استبدال البيانات الحالية بالنسخة دي. تمام؟')) return;
               var fromV = Number(obj.v || 1);
               DB = normalize(fromV <= 1 ? migrate(obj) : migrateDb(obj, fromV));
+              window.__AG.DB = DB;
               save(); render(); alert('تم استيراد النسخة.');
             } catch (err) { alert('الملف مش صالح.'); }
             if (inp.parentNode) inp.parentNode.removeChild(inp);
@@ -1642,7 +1670,7 @@
       case 'clear': {
         if (!confirm('هيتم مسح كل العمال والبيانات. متأكد؟')) return;
         if (!confirm('آخر تأكيد: مفيش رجوع بعد المسح غير بنسخة احتياطية.')) return;
-        DB = emptyDB(); save(); render(); break;
+        DB = emptyDB(); window.__AG.DB = DB; save(); render(); break;
       }
       case 'print': printSheet(); break;
     }
@@ -1701,7 +1729,18 @@
     if (!t) return;
     var act = t.dataset.act;
     var ws = weekOfDate();
-    if (act === 'rate') { setRate(t.dataset.key, t.value, ws); render(); }
+    if (act === 'rate') {
+      /* خانة السعر لو اتفضّت ما بتصفّرش السعر — بترجع للي كان */
+      if (String(t.value).trim() === '') { render(); return; }
+      setRate(t.dataset.key, t.value, C.weekStartOf(C.todayStr())); render();
+    }
+    else if (act === 'charge-week') {
+      var cwid = t.dataset.id;
+      var cws = weekOfDate();
+      DB.chargeWeek[cws] = DB.chargeWeek[cws] || {};
+      DB.chargeWeek[cws][cwid] = t.value || 'factory';
+      save(); render();
+    }
     else if (act === 'crew-name') { var c = crewById(t.dataset.id); if (c) { c.name = t.value; save(); } }
     else if (act === 'prod-name') {
       var pc = crewById(t.dataset.crew);
