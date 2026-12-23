@@ -109,6 +109,47 @@
     return own;
   }
 
+  /* ترحيل ٥: شغل البلاط بقى سطور (دور + أمتار + الناس) بدل خانة لكل عامل */
+  function migrateTileWork(db) {
+    var byWid = {};
+    (db.workers || []).forEach(function (w) { byWid[w.id] = w; });
+    Object.keys(db.days || {}).forEach(function (dt) {
+      var d = db.days[dt];
+      if (!d) return;
+      d.entries = d.entries || {};
+      var ids = Object.keys(d.entries).filter(function (id) {
+        var e = d.entries[id];
+        return e && e.place === 'tile';
+      });
+      if (!ids.length) { d.tileWork = d.tileWork || []; return; }
+      var existing = d.tileWork || [];
+      var recOf = {};
+      var helpers = [];
+      ids.forEach(function (wid) {
+        var e = d.entries[wid];
+        var w = byWid[wid] || {};
+        var bossEntry = w.servesId ? d.entries[w.servesId] : null;
+        if (bossEntry && bossEntry.place === 'tile') { helpers.push(wid); return; }
+        var m = (e.metres === null || e.metres === undefined || e.metres === '') ? 0 : Number(e.metres);
+        var rec = { id: 'tw' + Math.random().toString(36).slice(2, 8),
+          role: e.role || w.defRole || 'gali', metres: isFinite(m) ? m : 0, workers: [wid], split: 'half' };
+        existing.push(rec); recOf[wid] = rec;
+      });
+      helpers.forEach(function (wid) {
+        var w = byWid[wid] || {};
+        var boss = recOf[w.servesId];
+        if (boss) { boss.workers.push(wid); return; }
+        var e = d.entries[wid];
+        var m = (e.metres === null || e.metres === undefined || e.metres === '') ? 0 : Number(e.metres);
+        existing.push({ id: 'tw' + Math.random().toString(36).slice(2, 8),
+          role: e.role || w.defRole || 'gali', metres: isFinite(m) ? m : 0, workers: [wid], split: 'half' });
+      });
+      d.tileWork = existing;
+      ids.forEach(function (wid) { delete d.entries[wid]; });
+    });
+    return db;
+  }
+
   function weekOfAdvance(a) { return a.week || weekStartOf(a.date); }
 
   function earliestWeek(db) {
@@ -160,20 +201,58 @@
       var d = db.days && db.days[dateStr];
       if (!d) return;
 
+      var byIdDay = {};
+      (db.workers || []).forEach(function (w) { byIdDay[w.id] = w; });
+
+      /* شغل البلاط: سطر لكل دور، والأمتار بتتقسم على اللي شغالين عليه */
+      (d.tileWork || []).forEach(function (rec) {
+        var ids = (rec.workers || []).filter(function (id) { return rows[id]; });
+        if (!ids.length) return;
+        var m = (rec.metres === null || rec.metres === undefined || rec.metres === '') ? 0 : Number(rec.metres);
+        if (!isFinite(m)) m = 0;
+        /* فرد الأرضية اللي بيخدم صانع موجود في نفس السطر بياخد أمتار الصانع كاملة */
+        var helpers = ids.filter(function (id) {
+          var hw = byIdDay[id];
+          return hw && hw.servesId && ids.indexOf(hw.servesId) !== -1;
+        });
+        var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
+        var each = (rec.split === 'full') ? m : (sharers.length ? R(m / sharers.length) : m);
+        ids.forEach(function (wid) {
+          var w = byIdDay[wid];
+          var row = rows[wid];
+          if (!w || !row) return;
+          var isHelper = helpers.indexOf(wid) !== -1;
+          var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
+          var rate = rateFor(w, rates, role, weekStart);
+          var mm = isHelper ? m : each;
+          row.tileDays++; row.days++;
+          row.tileMetres = R(row.tileMetres + mm);
+          row.tileAmt = R(row.tileAmt + mm * rate);
+          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: mm, rate: rate, amount: R(mm * rate) });
+        });
+      });
+
+      /* توافق: أي يوم لسه فيه شغل بلاط بالطريقة القديمة (خانة لكل عامل) بيتحسب زي الأول */
+      Object.keys(d.entries || {}).forEach(function (wid) {
+        var le = d.entries[wid];
+        if (!le || le.place !== 'tile') return;
+        var lrow = rows[wid], lw = byIdDay[wid];
+        if (!lrow || !lw) return;
+        var lrole = le.role || lw.defRole || 'gali';
+        var lm = metresOf(le, lw, d);
+        var lrate = rateFor(lw, rates, lrole, weekStart);
+        lrow.tileDays++; lrow.days++;
+        lrow.tileMetres = R(lrow.tileMetres + lm);
+        lrow.tileAmt = R(lrow.tileAmt + lm * lrate);
+        lines.tile.push({ date: dateStr, workerId: wid, name: lw.name, role: lrole, metres: lm, rate: lrate, amount: R(lm * lrate) });
+      });
+
       Object.keys(d.entries || {}).forEach(function (wid) {
         var e = d.entries[wid], row = rows[wid];
-        if (!row || !e) return;
-        var w = (db.workers || []).filter(function (x) { return x.id === wid; })[0];
+        if (!row || !e || e.place === 'tile') return;
+        var w = byIdDay[wid];
         if (!w) return;
-        if (e.place === 'tile') {
-          var role = e.role || w.defRole || 'gali';
-          var m = metresOf(e, w, d);
-          var rate = rateFor(w, rates, role, weekStart);
-          row.tileDays++; row.days++;
-          row.tileMetres = R(row.tileMetres + m);
-          row.tileAmt = R(row.tileAmt + m * rate);
-          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: m, rate: rate, amount: R(m * rate) });
-        } else if (e.place === 'interlock') {
+        if (e.place === 'interlock') {
           var cid0 = e.crewId || w.crewId || null;
           row.interDays++; row.days++;
           if (cid0 && row.interCrews.indexOf(cid0) === -1) row.interCrews.push(cid0);
@@ -515,7 +594,7 @@
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, metresOf: metresOf, computeWeek: computeWeek,
-    weekOfAdvance: weekOfAdvance, carryTable: carryTable,
+    weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;
