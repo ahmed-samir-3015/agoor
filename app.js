@@ -613,6 +613,7 @@
     var w = workerById(wid);
     if (!w) return;
     d.entries[wid] = { place: st.place };
+    if (st.place === 'truck') d.entries[wid].pay = (w.payType === 'trip') ? 'trip' : 'daily';
     if (st.place === 'interlock') {
       d.entries[wid].crewId = st.crewId || w.crewId || null;
       if (st.takhlee) {
