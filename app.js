@@ -1840,11 +1840,21 @@
             try {
               var obj = JSON.parse(fr.result);
               if (!obj.workers || !obj.settings) throw new Error('bad');
-              if (!confirm('هيتم استبدال البيانات الحالية بالنسخة دي. تمام؟')) return;
+              var nW = (obj.workers || []).length;
+              var nD = Object.keys(obj.days || {}).filter(function (k) {
+                var d = obj.days[k] || {};
+                return (Object.keys(d.entries || {}).length || (d.tileWork || []).length ||
+                        (d.trips || []).length || Object.keys(d.crewMetres || {}).length ||
+                        Object.keys(d.attendance || {}).length);
+              }).length;
+              if (!confirm('النسخة اللي في الملف فيها ' + nW + ' عامل و' + nD + ' يوم فيه شغل.\n' +
+                'هيتم استبدال البيانات اللي على الجهاز بالنسخة دي، واللي على الجهاز هيتحفظ كنسخة أمان. تمام؟')) return;
+              /* نسخة أمان من اللي على الجهاز قبل ما نستبدله */
+              try { localStorage.setItem('agoor_backup_pre_import_' + Date.now(), JSON.stringify(DB)); } catch (e) { }
               var fromV = Number(obj.v || 1);
               DB = normalize(fromV <= 1 ? migrate(obj) : migrateDb(obj, fromV));
               window.__AG.DB = DB;
-              save(); render(); alert('تم استيراد النسخة.');
+              save(); render(); alert('تم استيراد النسخة. اللي كان على الجهاز اتحفظ كنسخة أمان.');
             } catch (err) { alert('الملف مش صالح.'); }
             if (inp.parentNode) inp.parentNode.removeChild(inp);
           };
