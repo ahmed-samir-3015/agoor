@@ -384,7 +384,9 @@
       var amount = 0, extra = '';
       if (e.place === 'interlock') {
         if (e.takhlee) { extra = 'تخليع'; amount = Number(e.rate || 0); }
-        else if (w.payType === 'daily') amount = C.crewWage(DB, w, ws);
+        else if (w.payType === 'daily') {
+          amount = (e.rate === undefined || e.rate === null || e.rate === '') ? C.crewWage(DB, w, ws) : Number(e.rate);
+        }
         else if (w.payType === 'covered') extra = 'بيتقاضى من المسؤول';
         else if (w.payType === 'owner') extra = 'مسؤول الطقم';
         else extra = 'على شير الطقم';
@@ -606,7 +608,10 @@
     var tRate = (S.entry && S.entry.rate !== undefined && S.entry.rate !== '') ? S.entry.rate
       : ((existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300));
     var payMode = (st && (st.pay === 'trip' || st.pay === 'daily')) ? st.pay : truckPayMode(existing, w);
-    S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode };
+    /* يومية اليوم: اللي اتسجلت مع اليوم، وإلا اليومية الأساسية للعامل */
+    var dayWage = (st && st.dayWage !== undefined && st.dayWage !== '') ? st.dayWage
+      : ((existing && existing.rate !== undefined && existing.rate !== '' && !existing.takhlee) ? existing.rate : C.crewWage(DB, w, weekOfDate()));
+    S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode, dayWage: dayWage };
     /* تحميل يومية الإنترلوك: طقم معيّن ولا المصنع — بيتسجل للأسبوع كله */
     var chargeCur = 'factory';
     if (place === 'interlock') {
@@ -637,6 +642,10 @@
         (takhlee ? '<label class="fl">يومية التخليع النهاردة<input id="e-trate" type="number" inputmode="decimal" value="' + num(tRate) + '" placeholder="300"></label>' +
           '<p class="note">التخليع بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار النهاردة.</p>'
         : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>') +
+        ((w.payType === 'daily' && !takhlee)
+          ? '<label class="fl">يومية النهاردة (تقدر تغيّرها لليوم ده بس)<input id="e-daywage" type="number" inputmode="decimal" value="' + num(dayWage) + '" placeholder="' + fmt(C.crewWage(DB, w, weekOfDate())) + '"></label>' +
+            '<p class="note">اليومية الأساسية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج. اللي تكتبه هنا بيتحسب لليوم ده بس، ومش بيغيّر سعره ولا أي يوم تاني.</p>'
+          : '') +
         ((w.payType === 'daily' || takhlee)
           ? '<div class="fl"><span class="lbl">يوميته بتتحمّل على</span><div class="chips">' +
             (DB.settings.crews || []).map(function (c) {
@@ -672,6 +681,11 @@
     if (st.place === 'truck') d.entries[wid].pay = (st.pay === 'trip') ? 'trip' : 'daily';
     if (st.place === 'interlock') {
       d.entries[wid].crewId = st.crewId || w.crewId || null;
+      if (!st.takhlee && w.payType === 'daily') {
+        var dwEl = document.getElementById('e-daywage');
+        var dwVal = dwEl ? Number(dwEl.value || 0) : Number(st.dayWage || 0);
+        d.entries[wid].rate = isFinite(dwVal) && dwVal > 0 ? dwVal : C.crewWage(DB, w, weekOfDate());
+      }
       if (st.takhlee) {
         var tr = document.getElementById('e-trate');
         d.entries[wid].takhlee = true;
@@ -764,6 +778,7 @@
       '<div class="advrow"><span>نقلات العربية</span><b>' + fmt(sm.trips) + ' نقلة · ' + money(sm.tripAmount) + '</b></div>' +
       '<div class="advrow sumtotal"><span>إجمالي الأمتار (بلاط + إنترلوك)</span><b>' + fmt(sm.totalMetres) + ' م</b></div>' +
       '<div class="advrow"><span>مصاريف مسجلة في الأسبوع</span><b>' + money(sm.expenses) + '</b></div>' +
+      (sm.crewDailyWages ? '<div class="advrow"><span>يوميات عمال الأطقم بالأرقام الفعلية <small>جوّه إجمالي الإنترلوك — مش مصروف زيادة</small></span><b>' + money(sm.crewDailyWages) + '</b></div>' : '') +
       '<p class="note">' + esc(expBits.join(' · ')) + '.</p></section>';
 
     /* البلاط */
@@ -810,7 +825,7 @@
             html += '<tr><td class="nmcell"><button class="linkbtn" data-act="edit" data-id="' + m.id + '">' + esc(m.name) + '</button>' +
               (m.kind === 'takhlee' ? '<small class="takhleebadge">تخليع</small>' : '') +
               '<small>' + chargeSelect(m.id, m.charge) + '</small></td>' +
-              '<td>' + m.days + '</td><td>' + fmt(m.rate) + '</td><td class="netcell">' + fmt(m.amount) + '</td></tr>';
+              '<td>' + m.days + '</td><td>' + (m.mixed ? '<small>متفاوت</small>' + fmt(m.rate) : fmt(m.rate)) + '</td><td class="netcell">' + fmt(m.amount) + '</td></tr>';
           });
           html += '</tbody></table>';
         }
@@ -1377,7 +1392,7 @@
           b2 += '<tr class="pprod"><td class="pname">' + esc(pr.name) + '</td><td>' + fmt(pr.metres) + ' متر × ' + fmt(pr.rate) + '</td><td></td><td>' + fmt(pr.rate) + '</td><td class="pb">' + fmt(pr.amount) + '</td></tr>';
         });
         c.dailyLines.forEach(function (m) {
-          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + (m.kind === 'takhlee' ? 'تخليع ' : 'يومية ') + fmt(m.rate) + ' × ' + m.days + ' يوم</td><td>' + m.days + ' يوم</td><td>' + fmt(m.rate) + '</td><td class="pb">' + fmt(m.amount) + '</td></tr>';
+          b2 += '<tr><td class="pname">' + esc(m.name) + '</td><td>' + (m.kind === 'takhlee' ? 'تخليع ' : (m.mixed ? 'يوميات متفاوتة ' : 'يومية ')) + (m.mixed ? m.days + ' يوم' : fmt(m.rate) + ' × ' + m.days + ' يوم') + '</td><td>' + m.days + ' يوم</td><td>' + (m.mixed ? '' : fmt(m.rate)) + '</td><td class="pb">' + fmt(m.amount) + '</td></tr>';
         });
         c.outsideLines.forEach(function (x) {
           b2 += '<tr><td class="pname">' + esc(x.name) + '</td><td>من بره الطقم</td><td>' + C.dayName(x.date) + '</td><td></td><td class="pb">' + fmt(x.amount) + '</td></tr>';

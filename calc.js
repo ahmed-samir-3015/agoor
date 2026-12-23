@@ -195,8 +195,10 @@
   function weekSummary(db, weekStart) {
     var days = workDays(weekStart);
     var out = { tileMetres: 0, tileByRole: {}, interlockMetres: 0, interlockByProduct: {},
-                trips: 0, tripAmount: 0, advances: 0, oneoffs: 0,
+                trips: 0, tripAmount: 0, advances: 0, oneoffs: 0, crewDailyWages: 0,
                 factoryExpense: 0, factoryIncome: 0, expenses: 0, totalMetres: 0 };
+    var byId = {};
+    (db.workers || []).forEach(function (w) { byId[w.id] = w; });
     days.forEach(function (dt) {
       var d = db.days && db.days[dt];
       if (!d) return;
@@ -240,6 +242,20 @@
       (d.trips || []).forEach(function (tr) {
         out.trips++;
         out.tripAmount = R(out.tripAmount + Number(tr.amount || 0));
+      });
+      /* يوميات عمال الأطقم بالأرقام الفعلية لكل يوم (داخل إجمالي الإنترلوك) */
+      Object.keys(d.entries || {}).forEach(function (wid) {
+        var e = d.entries[wid];
+        if (!e || e.place !== 'interlock') return;
+        var w = byId[wid];
+        if (!w) return;
+        var amt;
+        if (e.takhlee) {
+          amt = (e.rate === null || e.rate === undefined || e.rate === '') ? Number(w.rate || 0) : Number(e.rate);
+        } else if ((w.payType || '') === 'daily') {
+          amt = (e.rate === null || e.rate === undefined || e.rate === '') ? crewWage(db, w, weekStart) : Number(e.rate);
+        } else return;
+        if (isFinite(amt)) out.crewDailyWages = R(out.crewDailyWages + amt);
       });
     });
     (db.advances || []).forEach(function (a) { if (weekOfAdvance(a) === weekStart) out.advances = R(out.advances + Number(a.amount || 0)); });
@@ -434,7 +450,8 @@
     var factoryDailyLines = [];
     (db.workers || []).forEach(function (w) {
       if (w.defPlace === 'truck' || w.payType === 'trip') return;
-      var daysN = 0, takhleeN = 0, takhleeAmt = 0, anyCrew = null, takhleeCrew = null;
+      var daysN = 0, takhleeN = 0, takhleeAmt = 0, dailyAmt = 0, dailyRates = [], anyCrew = null, takhleeCrew = null;
+      var wr = crewWage(db, w, weekStart);
       days.forEach(function (dateStr) {
         var d = db.days && db.days[dateStr];
         var e = d && d.entries && d.entries[w.id];
@@ -446,17 +463,23 @@
           takhleeAmt = R(takhleeAmt + r0);
           if (!takhleeCrew && e.crewId) takhleeCrew = e.crewId;
         } else if ((w.payType || '') === 'daily') {
+          /* يومية اليوم: اللي اتسجلت مع اليوم نفسه، وإلا اليومية الأساسية للعامل */
+          var dr = (e.rate === null || e.rate === undefined || e.rate === '') ? wr : Number(e.rate);
+          if (!isFinite(dr)) dr = wr;
           daysN++;
+          dailyAmt = R(dailyAmt + dr);
+          dailyRates.push(dr);
         }
       });
       if (!daysN && !takhleeN) return;
-      var wr = crewWage(db, w, weekStart);
-      var wageDaily = R(wr * daysN);
+      var wageDaily = R(dailyAmt);
+      var dailyMixed = dailyRates.some(function (x) { return R(x) !== R(dailyRates[0]); });
       var target = chargeOv[w.id] !== undefined ? chargeOv[w.id]
         : (w.chargeTo || takhleeCrew || anyCrew || w.crewId || 'factory');
       var pushTo = (target && target !== 'factory' && crews[target]) ? crews[target] : null;
       if (daysN) {
-        var line = { id: w.id, name: w.name, kind: 'daily', days: daysN, rate: wr, amount: wageDaily, charge: pushTo ? target : 'factory' };
+        var line = { id: w.id, name: w.name, kind: 'daily', days: daysN, rate: R(dailyAmt / daysN), amount: wageDaily,
+                     charge: pushTo ? target : 'factory', mixed: dailyMixed, rates: dailyRates };
         if (pushTo) { pushTo.dailyWages = R(pushTo.dailyWages + wageDaily); pushTo.dailyLines.push(line); }
         else { factoryDaily = R(factoryDaily + wageDaily); factoryDailyLines.push(line); }
       }
