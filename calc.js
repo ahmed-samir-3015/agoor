@@ -258,7 +258,9 @@
           if (cid0 && row.interCrews.indexOf(cid0) === -1) row.interCrews.push(cid0);
           /* يوميات أعضاء الأطقم بتتحسب مع الطقم بعد ما الأمتار تتجمع */
         } else if (e.place === 'truck') {
-          if ((w.payType || 'daily') === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
+          /* طريقة الحساب بتتسجل مع اليوم نفسه، عشان تغيير نوع العامل مايغيّرش أسابيع قديمة */
+          var tmode = e.pay || ((w.payType || 'daily') === 'trip' ? 'trip' : 'daily');
+          if (tmode === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
           var tdr = rateFor(w, rates, 'driver', weekStart);
           row.truckDays++; row.days++;
           row.truckAmt = R(row.truckAmt + tdr);
