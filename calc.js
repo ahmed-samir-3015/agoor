@@ -471,6 +471,8 @@
       var wr = crewWage(db, w, weekStart);
       var anyCrew = null;
       var items = [];
+      /* اللي المستخدم حدده بنفسه (تحميل الأسبوع) بيسبق طقم اليوم */
+      var explicitTarget = chargeOv[w.id] !== undefined ? chargeOv[w.id] : (w.chargeTo || '');
       days.forEach(function (dateStr) {
         var d = db.days && db.days[dateStr];
         var e = d && d.entries && d.entries[w.id];
@@ -486,7 +488,8 @@
           /* يومية اليوم: اللي اتسجلت مع اليوم نفسه، وإلا اليومية الأساسية للعامل */
           var dr = (e.rate === null || e.rate === undefined || e.rate === '') ? wr : Number(e.rate);
           if (!isFinite(dr)) dr = wr;
-          items.push({ kind: 'daily', amount: R(dr), target: dayTarget });
+          /* التحميل: اللي اتحدد لليوم، وإلا طقم اليوم نفسه، وبعدها الافتراضي الأسبوعي */
+          items.push({ kind: 'daily', amount: R(dr), target: dayTarget || explicitTarget || e.crewId || null });
         }
       });
       if (!items.length) return;

@@ -240,6 +240,17 @@
   function uid(p) { return (p || 'w') + Math.random().toString(36).slice(2, 8); }
   function workerById(id) { return DB.workers.filter(function (w) { return w.id === id; })[0]; }
   function activeWorkers() { return DB.workers.filter(function (w) { return w.active !== false; }); }
+  /* آخر طقم اشتغل معاه العامل — عشان اليوم العادي ما يحتاجش اختيار */
+  function lastCrewOf(wid) {
+    var keys = Object.keys(DB.days || {}).sort().reverse();
+    for (var i = 0; i < keys.length; i++) {
+      var e = (DB.days[keys[i]] || {}).entries || {};
+      var en = e[wid];
+      if (en && en.place === 'interlock' && en.crewId) return en.crewId;
+    }
+    return null;
+  }
+
   function dayData(dateStr, create) {
     if (!DB.days[dateStr] && !create) return null;
     if (!DB.days[dateStr]) DB.days[dateStr] = { tileWork: [], entries: {}, crewMetres: {}, trips: [] };
@@ -490,8 +501,8 @@
         '<span class="amt">' + (amount ? fmt(amount) + ' ج' : '') + '</span>' +
         '<button class="del" data-act="del-entry" data-id="' + wid + '">حذف</button></div>';
     });
-    html += '<div class="actions2"><button class="btn primary" data-act="add-entry">＋ سجّل عامل</button>' +
-      '<button class="btn" data-act="add-tilework">＋ شغل بلاط</button>' +
+    html += '<div class="actions2"><button class="btn primary" data-act="add-entry">＋ سجّل شغل</button>' +
+      '<button class="btn" data-act="add-tilework">＋ سطر بلاط</button>' +
       '<button class="btn" data-act="copy-yesterday">زي امبارح</button>' +
       '<button class="btn" data-act="add-advance">＋ سلفة</button></div>';
     if (ids.length || tw.length) html += '<p class="note">دوس على اسم العامل تغيّر مكانه، ودوس على سطر البلاط تعدّل الأمتار أو اللي اشتغلوا عليه.</p>';
@@ -612,10 +623,22 @@
     return { ids: ids, total: C.R(total), who: names.length ? names.join(' + ') : 'مفيش حد', sub: sub };
   }
 
+  /* عمال القسم بس في قايمة الاختيار — ومعاهم أي حد متسجل بالفعل في السطر ده */
+  function workersFor(place, keepIds) {
+    keepIds = keepIds || [];
+    var all = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    var out = all.filter(function (w) {
+      return (w.defPlace || 'tile') === place || keepIds.indexOf(w.id) !== -1;
+    });
+    return out.length ? out : all;
+  }
+
   function openTileSheet(recId, workerId) {
     var d = dayData(S.date, true);
     var rec = recId ? (d.tileWork || []).filter(function (r) { return r.id === recId; })[0] : null;
-    var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    var keepTile = (rec && rec.workers) || [];
+    if (workerId) { var wk0 = workerById(workerId); if (wk0 && (wk0.defPlace || 'tile') === 'tile') keepTile = keepTile.concat([workerId]); }
+    var list = workersFor('tile', keepTile);
     if (!list.length) { alert('ضيف العمال الأول من شاشة العمال.'); return; }
     var curId = recId || null;
     var st = S.tw;
@@ -686,14 +709,23 @@
   function openEntry(workerId) {
     var d = dayData(S.date, true);
     var existing = workerId ? d.entries[workerId] : null;
-    var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    var wid0 = workerId || null;
+    var w0 = wid0 ? workerById(wid0) : null;
+    var st0 = (S.entry && S.entry.workerId === wid0) ? S.entry : null;
+    var firstW = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); })[0];
+    var place0 = st0 ? st0.place : (existing ? existing.place
+      : (w0 ? (w0.defPlace || 'tile') : (firstW ? (firstW.defPlace || 'tile') : 'tile')));
+    var keep0 = [];
+    if (wid0 && w0 && ((w0.defPlace || 'tile') === place0 || (existing && existing.place === place0))) keep0 = [wid0];
+    var list = workersFor(place0, keep0);
     if (!list.length) { alert('ضيف العمال الأول من شاشة العمال.'); return; }
-    var wid = workerId || list[0].id;
+    var wid = wid0 || list[0].id;
     var w = workerById(wid);
     var st = (S.entry && S.entry.workerId === wid) ? S.entry : null;
     var place = st ? st.place : (existing ? existing.place : (w.defPlace || 'tile'));
     var role = st ? st.role : ((existing && existing.role) || w.defRole || 'gali');
-    var crewId = (st && st.crewId) || (existing && existing.crewId) || w.crewId || ((DB.settings.crews[0] || {}).id);
+    var crewId = (st && st.crewId) || (existing && existing.crewId) || w.crewId
+      || lastCrewOf(wid) || ((DB.settings.crews[0] || {}).id);
     if (place === 'tile') { S.tw = null; openTileSheet(null, wid); return; }
     var rates = C.defaultRates(DB, weekOfDate());
     var takhlee = !!((S.entry && S.entry.takhlee) || (existing && existing.takhlee));
@@ -721,6 +753,7 @@
       '<label class="fl">العامل<select id="e-worker">' +
       list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
       '</select></label>' +
+      '<p class="note">القايمة فيها عمال ' + esc(PLACE[place] || 'القسم') + ' بس (' + list.length + '). غيّر القسم فوق لو عايز حد من قسم تاني.</p>' +
       '<div class="fl"><span class="lbl">اشتغل فين؟</span><div class="chips">' +
       ['tile', 'interlock', 'truck'].map(function (p) {
         return '<button class="chip' + (p === place ? ' on' : '') + '" data-act="entry-place" data-v="' + p + '">' + PLACE[p] + '</button>';
@@ -1068,10 +1101,17 @@
     html += '<section class="card"><header class="cardhead"><h2>العمال</h2><span class="hint">' + act.length + ' عامل</span></header>';
     if (!DB.workers.length) html += '<p class="empty">مفيش عمال لسه. ابدأ بـ«＋ عامل جديد».</p>';
     act.sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
-    act.forEach(function (w) {
-      html += '<div class="wrowwrap"><button class="wrow" data-act="wstmt" data-id="' + w.id + '" data-name="' + esc(w.name) + '">' +
+    function wrowHtml(w) {
+      return '<div class="wrowwrap"><button class="wrow" data-act="wstmt" data-id="' + w.id + '" data-name="' + esc(w.name) + '">' +
         '<span class="nm">' + esc(w.name) + '</span><span class="tag">' + workerSub(w) + '</span><span class="chev">›</span></button>' +
         '<button class="editbtn" data-act="edit" data-id="' + w.id + '" title="تعديل بيانات العامل">✎</button></div>';
+    }
+    /* الأقسام: كل قسم بمجموعته عشان العين تلاقي اللي بيدور عليه */
+    ['tile', 'interlock', 'truck'].forEach(function (pl) {
+      var grp = act.filter(function (w) { return (w.defPlace || 'tile') === pl; });
+      if (!grp.length) return;
+      html += '<div class="wgroup">' + esc(PLACE[pl]) + ' <span class="cnt">' + grp.length + '</span></div>';
+      grp.forEach(function (w) { html += wrowHtml(w); });
     });
     if (off.length) {
       html += '<div class="offhead">موقوفين</div>';

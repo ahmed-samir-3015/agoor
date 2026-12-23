@@ -409,3 +409,12 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .prodrow input[type=number]{width:84px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 .pprod td{background:#fbf8fe}
 .gline.memo{opacity:.75;font-size:12px}
+
+/* --- ترويق الواجهة: مسافات وأحجام لمس أوضح --- */
+.wgroup{display:flex;align-items:center;gap:8px;margin:14px 14px 6px;font-size:13px;font-weight:800;color:#4b2a72}
+.wgroup .cnt{background:#efe7f8;color:#4b2a72;border-radius:9px;padding:1px 8px;font-size:11px}
+.attrow{padding:4px 14px}
+.chip.att{padding:5px 14px;font-size:12.5px;min-height:34px}
+.attgrp{margin:10px 12px 2px}
+.actions2{gap:8px}
+.actions2 .btn{min-height:46px}
