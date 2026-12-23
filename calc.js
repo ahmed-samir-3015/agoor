@@ -47,6 +47,9 @@
 
   /* ---------- الأسعار: كل سعر ليه تاريخ سريان ---------- */
   var TILE_ROLE_IDS = ['bresta', 'makana', 'ardiya', 'gali', 'taneem'];
+  /* نوع العامل في البلاط: المقشطة واحدة — والمرحلة (جلي ولا تنعيم) بتتحدد على سطر اليوم */
+  var WORKER_ROLE_IDS = ['bresta', 'makana', 'ardiya', 'mokashta'];
+  function payRole(role) { return role === 'mokashta' ? 'gali' : role; }
 
   /* قيمة سعر في أسبوع معيّن: آخر تعديل ساري قبل الأسبوع ده */
   function rateAt(db, key, weekStart, fallback) {
@@ -91,8 +94,11 @@
     /* السعر الخاص بيسري من أسبوع التغيير نفسه، والأسابيع اللي قبله تفضل بسعرها القديم */
     var ownOk = own !== null && (!weekStart || !w.rateFrom || weekStartOf(w.rateFrom) <= String(weekStart));
     var R2 = rates || { tile: {}, crews: {}, truck: {} };
+    role = payRole(role);
     if (role && (R2.tile || {})[role] !== undefined) {
-      if (ownOk && (w.defRole === role || !w.defRole)) return own;
+      /* المقشطة سعرها الخاص بيسري على مرحلتي الجلي والتنعيم */
+      var ownRoles = (w.defRole === 'mokashta') ? ['gali', 'taneem'] : [w.defRole];
+      if (ownOk && (ownRoles.indexOf(role) !== -1 || !w.defRole)) return own;
       return Number((R2.tile || {})[role] || 0);
     }
     if (role === 'driver') return ownOk ? own : Number((R2.truck || {}).driver || 0);
@@ -158,7 +164,7 @@
         if (bossEntry && bossEntry.place === 'tile') { helpers.push(wid); return; }
         var m = (e.metres === null || e.metres === undefined || e.metres === '') ? 0 : Number(e.metres);
         var rec = { id: 'tw' + Math.random().toString(36).slice(2, 8),
-          role: e.role || w.defRole || 'gali', metres: isFinite(m) ? m : 0, workers: [wid], split: 'half' };
+          role: payRole(e.role || w.defRole || 'gali'), metres: isFinite(m) ? m : 0, workers: [wid], split: 'half' };
         existing.push(rec); recOf[wid] = rec;
       });
       helpers.forEach(function (wid) {
@@ -326,6 +332,7 @@
           if (!w || !row) return;
           var isHelper = helpers.indexOf(wid) !== -1;
           var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
+          role = payRole(role);          /* المقشطة: المرحلة هي اللي بتحدد السعر */
           var rate = rateFor(w, rates, role, weekStart);
           var mm = isHelper ? m : (shares ? shares[sharers.indexOf(wid)] : m);
           row.tileDays++; row.days++;
@@ -341,7 +348,7 @@
         if (!le || le.place !== 'tile') return;
         var lrow = rows[wid], lw = byIdDay[wid];
         if (!lrow || !lw) return;
-        var lrole = le.role || lw.defRole || 'gali';
+        var lrole = payRole(le.role || lw.defRole || 'gali');
         var lm = metresOf(le, lw, d);
         var lrate = rateFor(lw, rates, lrole, weekStart);
         lrow.tileDays++; lrow.days++;
@@ -715,7 +722,7 @@
   var api = {
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
-    weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
+    weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
     weekSummary: weekSummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
