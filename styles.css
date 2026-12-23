@@ -115,6 +115,26 @@ main{padding:14px 12px 0;max-width:640px;margin:0 auto}
 .advrow b{color:var(--amber)}
 .advrow .del,.del{color:var(--red);font-size:12.5px;font-weight:700;padding:6px 8px}
 .advrow.sumtotal{background:#f7f2fc;font-weight:800}
+.attrow{display:flex;align-items:center;gap:8px;padding:6px 14px;border-top:1px solid #f2eef8}
+.attrow .anm{flex:1;font-size:14.5px}
+.chip.att{padding:6px 12px;font-size:12.5px}
+.stsheet{max-height:82vh;overflow:auto}
+.stblock{margin:10px 0;border:1px solid #efe9f7;border-radius:12px;padding:6px 10px;background:#fcfaff}
+.stsub{font-size:12.5px;font-weight:800;color:#6b5a86;margin:8px 0 2px}
+.stday{border-top:1px dashed #ece5f6;padding:6px 0}
+.stday:first-child{border-top:0}
+.stdh{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#5b4b78;margin-bottom:2px}
+.stline{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0}
+.stline.empty{color:#9a90ad;font-size:13px}
+.stline.tot{font-weight:800;border-top:1px solid #e7e0f2;margin-top:4px;padding-top:6px}
+.stline.net{color:#1f7a4d;font-size:16px}
+.stline.carryout{color:#b3402f;font-size:13px}
+.sttag{font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:9px}
+.sttag.abs{background:#fdeceb;color:#b3402f}
+.sttag.pre{background:#eaf7ef;color:#1f7a4d}
+.wrowwrap{display:flex;align-items:stretch;gap:6px;width:100%}
+.wrowwrap .wrow{flex:1;min-width:0}
+.editbtn{border:1px solid #e6dcf3;background:#faf7fe;color:#6b5a86;border-radius:10px;padding:0 12px;font-size:15px}
 .advrow small{display:block;font-size:12px;color:#6b5b7f;font-weight:600;margin-top:2px}
 
 .btn{
