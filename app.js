@@ -1190,7 +1190,7 @@
     var pt2 = w.payType === 'daily' || w.payType === 'covered' || w.payType === 'owner' ? w.payType : 'share';
     var rates = C.defaultRates(DB, weekOfDate());
     var crew = crewById(w.crewId);
-    var sum = p === 'tile' ? ('عامل بلاط — ' + (ROLE_NAME[w.defRole] || 'مقشطة جالي'))
+    var sum = p === 'tile' ? ('عامل بلاط — ' + workerRoleName(w.defRole || 'mokashta'))
       : p === 'interlock' ? ('عضو ' + (crew ? crew.name : 'طقم') + ' — ' + (pt2 === 'daily' ? 'يومية' : pt2 === 'covered' ? 'بيتقاضى من المسؤول' : pt2 === 'owner' ? 'مسؤول الطقم' : 'شير من الباقي'))
       : ('العربية — ' + (w.payType === 'trip' ? 'عامل بالنقلة' : 'سواق بيومية ' + fmt(rates.truck.driver) + ' ج'));
 
