@@ -191,6 +191,70 @@
     return out;
   }
 
+  /* ملخص الأسبوع: أمتار ومصاريف للعرض بس — مش داخل في أي حساب أجور ولا خصم */
+  function weekSummary(db, weekStart) {
+    var days = workDays(weekStart);
+    var out = { tileMetres: 0, tileByRole: {}, interlockMetres: 0, interlockByProduct: {},
+                trips: 0, tripAmount: 0, advances: 0, oneoffs: 0,
+                factoryExpense: 0, factoryIncome: 0, expenses: 0, totalMetres: 0 };
+    days.forEach(function (dt) {
+      var d = db.days && db.days[dt];
+      if (!d) return;
+      var tw = d.tileWork || [];
+      tw.forEach(function (rec) {
+        var m = (rec.metres === null || rec.metres === undefined || rec.metres === '') ? 0 : Number(rec.metres);
+        if (!isFinite(m)) m = 0;
+        out.tileMetres = R(out.tileMetres + m);
+        var role = rec.role || 'gali';
+        out.tileByRole[role] = R((out.tileByRole[role] || 0) + m);
+      });
+      /* أيام قديمة لسه مسجلة خانة لكل عامل — بتتحسب بس لو مفيش سطور بلاط */
+      if (!tw.length) {
+        Object.keys(d.entries || {}).forEach(function (wid) {
+          var e = d.entries[wid];
+          if (!e || e.place !== 'tile') return;
+          var m0 = (e.metres === null || e.metres === undefined || e.metres === '') ? 0 : Number(e.metres);
+          if (!isFinite(m0)) m0 = 0;
+          out.tileMetres = R(out.tileMetres + m0);
+          var role0 = e.role || 'gali';
+          out.tileByRole[role0] = R((out.tileByRole[role0] || 0) + m0);
+        });
+      }
+      Object.keys(d.crewMetres || {}).forEach(function (cid) {
+        var v = d.crewMetres[cid];
+        if (v && typeof v === 'object') {
+          Object.keys(v).forEach(function (pid) {
+            var mm = Number(v[pid] || 0);
+            if (!isFinite(mm)) return;
+            out.interlockMetres = R(out.interlockMetres + mm);
+            var key = cid + '|' + pid;
+            out.interlockByProduct[key] = R((out.interlockByProduct[key] || 0) + mm);
+          });
+        } else {
+          var m1 = Number(v || 0);
+          if (!isFinite(m1)) return;
+          out.interlockMetres = R(out.interlockMetres + m1);
+          out.interlockByProduct[cid + '|'] = R((out.interlockByProduct[cid + '|'] || 0) + m1);
+        }
+      });
+      (d.trips || []).forEach(function (tr) {
+        out.trips++;
+        out.tripAmount = R(out.tripAmount + Number(tr.amount || 0));
+      });
+    });
+    (db.advances || []).forEach(function (a) { if (weekOfAdvance(a) === weekStart) out.advances = R(out.advances + Number(a.amount || 0)); });
+    (db.oneoffs || []).forEach(function (o) { if (weekStartOf(o.date) === weekStart) out.oneoffs = R(out.oneoffs + Number(o.amount || 0)); });
+    (db.factoryItems || []).forEach(function (x) {
+      if (x.week !== weekStart) return;
+      var amt = Number(x.amount || 0);
+      if (amt < 0) out.factoryExpense = R(out.factoryExpense - amt);
+      else out.factoryIncome = R(out.factoryIncome + amt);
+    });
+    out.expenses = R(out.advances + out.oneoffs + out.factoryExpense);
+    out.totalMetres = R(out.tileMetres + out.interlockMetres);
+    return out;
+  }
+
   function computeWeek(db, weekStart, opts) {
     var days = workDays(weekStart);
     var carries = (!opts || !opts.noCarry) ? carryTable(db, weekStart) : {};
@@ -610,6 +674,7 @@
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, metresOf: metresOf, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
+    weekSummary: weekSummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;

@@ -447,8 +447,12 @@
         '<input class="mini" type="number" inputmode="decimal" data-act="trip-amount" data-id="' + tr.id + '" value="' + num(tr.amount) + '" placeholder="' + fmt(rates.truck.trip) + '">' +
         '<span class="amt">' + fmt(men.length ? Number(tr.amount || 0) / men.length : 0) + ' ج للفرد</span>' +
         '<button class="del" data-act="del-trip" data-id="' + tr.id + '">حذف</button></div><div class="chips">';
-      activeWorkers().filter(function (w) {
-        return w.payType === 'trip' || men.indexOf(w.id) !== -1;
+      /* أي عامل ممكن ياخد نقلة — حتى لو أساسه بلاط أو إنترلوك */
+      activeWorkers().slice().sort(function (a, b) {
+        var at = (a.payType === 'trip' || men.indexOf(a.id) !== -1) ? 0 : 1;
+        var bt = (b.payType === 'trip' || men.indexOf(b.id) !== -1) ? 0 : 1;
+        if (at !== bt) return at - bt;
+        return a.name.localeCompare(b.name, 'ar');
       }).forEach(function (w) {
         html += '<button class="chip' + (men.indexOf(w.id) !== -1 ? ' on' : '') + '" data-act="trip-man" data-id="' + tr.id + '" data-w="' + w.id + '">' + esc(w.name) + '</button>';
       });
@@ -493,16 +497,25 @@
     var shares = (rec.split === 'full') ? null : C.splitEven(m, sharers.length);
     var each = (rec.split === 'full') ? m : (shares.length ? shares[0] : m);
     var total = 0;
-    var names = ids.map(function (id) {
+    var parts = ids.map(function (id) {
       var w = workerById(id);
       var isHelper = helpers.indexOf(id) !== -1;
       var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
       var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
-      total += mm * C.rateFor(w, rates, role, ws);
-      return esc(w.name) + (isHelper ? ' (أرضية)' : '');
+      var amt = C.R(mm * C.rateFor(w, rates, role, ws));
+      total += amt;
+      return { name: w.name, helper: isHelper, metres: mm, amount: amt };
     });
+    var names = parts.map(function (p) { return esc(p.name) + (p.helper ? ' (أرضية)' : ''); });
     var sub = '';
-    if (ids.length > 1) sub = (rec.split === 'full') ? ('كل واحد ' + fmt(m) + ' م') : (fmt(C.R(each)) + ' م لكل واحد');
+    if (ids.length > 1) {
+      /* نصيب كل واحد من الأمتار والفلوس — بشكل صريح */
+      var metresBit = (rec.split === 'full') ? ('كل واحد ' + fmt(m) + ' م') : (fmt(C.R(each)) + ' م لكل واحد');
+      var sameMoney = parts.every(function (p) { return Math.abs(p.amount - parts[0].amount) < 0.005; });
+      var moneyBit = sameMoney ? (fmt(parts[0].amount) + ' ج لكل واحد')
+        : parts.map(function (p) { return esc(p.name) + ' ' + fmt(p.amount) + ' ج'; }).join(' · ');
+      sub = metresBit + ' · ' + moneyBit;
+    }
     return { ids: ids, total: C.R(total), who: names.length ? names.join(' + ') : 'مفيش حد', sub: sub };
   }
 
@@ -594,6 +607,14 @@
       : ((existing && existing.takhlee && existing.rate !== undefined && existing.rate !== '') ? existing.rate : (DB.settings.takhleeRate || 300));
     var payMode = (st && (st.pay === 'trip' || st.pay === 'daily')) ? st.pay : truckPayMode(existing, w);
     S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode };
+    /* تحميل يومية الإنترلوك: طقم معيّن ولا المصنع — بيتسجل للأسبوع كله */
+    var chargeCur = 'factory';
+    if (place === 'interlock') {
+      var covNow = (DB.chargeWeek[weekOfDate()] || {})[wid];
+      chargeCur = (covNow !== undefined && covNow !== null && covNow !== '') ? covNow
+        : (w.chargeTo || crewId || w.crewId || 'factory');
+      if (!chargeCur) chargeCur = 'factory';
+    }
 
     var html = '<div class="sheet"><h2>' + (existing ? 'تعديل شغل اليوم' : 'تسجيل شغل اليوم') + '</h2>' +
       '<label class="fl">العامل<select id="e-worker">' +
@@ -615,7 +636,16 @@
         '</div></div>' +
         (takhlee ? '<label class="fl">يومية التخليع النهاردة<input id="e-trate" type="number" inputmode="decimal" value="' + num(tRate) + '" placeholder="300"></label>' +
           '<p class="note">التخليع بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار النهاردة.</p>'
-        : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>');
+        : '<p class="note">' + (w.payType === 'daily' ? 'بياخد يومية ' + fmt(C.crewWage(DB, w, weekOfDate())) + ' ج' : 'بياخد شيره من إجمالي الطقم يوم الحساب') + '.</p>') +
+        ((w.payType === 'daily' || takhlee)
+          ? '<div class="fl"><span class="lbl">يوميته بتتحمّل على</span><div class="chips">' +
+            (DB.settings.crews || []).map(function (c) {
+              return '<button class="chip' + (chargeCur === c.id ? ' on' : '') + '" data-act="entry-charge" data-v="' + c.id + '">' + esc(c.name) + '</button>';
+            }).join('') +
+            '<button class="chip' + (chargeCur === 'factory' ? ' on' : '') + '" data-act="entry-charge" data-v="factory">على المصنع</button>' +
+            '</div></div>' +
+            '<p class="note">اليومية بتتخصم من إجمالي الطقم اللي تختاره، والباقي بيروح لمسؤول الطقم. الاختيار ده للأسبوع كله.</p>'
+          : '');
     } else {
       html += '<div class="fl"><span class="lbl">الحساب</span><div class="chips">' +
         '<button class="chip' + (payMode !== 'trip' ? ' on' : '') + '" data-act="entry-truck" data-v="daily">سواق — يومية ' + fmt(rates.truck.driver) + ' ج</button>' +
@@ -712,6 +742,29 @@
       '<div class="tbox"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       '<div class="tbox"><span>صافي حساب الأسبوع (شامل بنود المصنع)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
       '<div class="tbox net"><span>مستحق للعمال (شامل عمال اليوم الواحد)</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>';
+
+    /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
+    var sm = C.weekSummary(DB, ws);
+    var roleBits = TILE_ROLES.filter(function (r) { return sm.tileByRole[r.id]; })
+      .map(function (r) { return r.name + ' ' + fmt(sm.tileByRole[r.id]) + ' م'; }).join(' · ');
+    var prodBits = [];
+    Object.keys(sm.interlockByProduct).forEach(function (k) {
+      var pp = k.split('|');
+      var cc = crewById(pp[0]);
+      var pr = cc && (cc.products || []).filter(function (x) { return x.id === pp[1]; })[0];
+      prodBits.push((cc ? cc.name : 'طقم') + (pr ? ' — ' + pr.name : '') + ' ' + fmt(sm.interlockByProduct[k]) + ' م');
+    });
+    var expBits = ['سلف ' + money(sm.advances)];
+    if (sm.oneoffs) expBits.push('عمال يوم ' + money(sm.oneoffs));
+    if (sm.factoryExpense) expBits.push('بنود مصنع ' + money(sm.factoryExpense));
+    html += '<section class="card summarycard"><header class="cardhead"><h2>حصيلة الأسبوع</h2><span class="hint">للعرض فقط</span></header>' +
+      '<p class="note">أرقام للمتابعة بس — مش مبلغ صرف، ومش داخلة في أي حساب أجور ولا خصم.</p>' +
+      '<div class="advrow"><span>أمتار البلاط' + (roleBits ? ' <small>' + esc(roleBits) + '</small>' : '') + '</span><b>' + fmt(sm.tileMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>أمتار الإنترلوك' + (prodBits.length ? ' <small>' + esc(prodBits.join(' · ')) + '</small>' : '') + '</span><b>' + fmt(sm.interlockMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>نقلات العربية</span><b>' + fmt(sm.trips) + ' نقلة · ' + money(sm.tripAmount) + '</b></div>' +
+      '<div class="advrow sumtotal"><span>إجمالي الأمتار (بلاط + إنترلوك)</span><b>' + fmt(sm.totalMetres) + ' م</b></div>' +
+      '<div class="advrow"><span>مصاريف مسجلة في الأسبوع</span><b>' + money(sm.expenses) + '</b></div>' +
+      '<p class="note">' + esc(expBits.join(' · ')) + '.</p></section>';
 
     /* البلاط */
     var tileRows = w.list.filter(function (r) { return r.tileAmt !== 0; });
@@ -1482,6 +1535,13 @@
       case 'entry-role': S.entry.role = t.dataset.v; openEntry(S.entry.workerId); break;
       case 'entry-crew': S.entry.crewId = t.dataset.v; openEntry(S.entry.workerId); break;
       case 'entry-takhlee': S.entry.takhlee = t.dataset.v === '1'; openEntry(S.entry.workerId); break;
+      case 'entry-charge': {
+        var ecw = S.entry.workerId;
+        var ecws = weekOfDate();
+        DB.chargeWeek[ecws] = DB.chargeWeek[ecws] || {};
+        DB.chargeWeek[ecws][ecw] = t.dataset.v || 'factory';
+        save(); openEntry(ecw); break;
+      }
       case 'entry-truck': {
         /* الاختيار لليوم ده بس — مش بيغيّر نوع العامل في دليل العمال */
         S.entry.pay = t.dataset.v === 'trip' ? 'trip' : 'daily';
