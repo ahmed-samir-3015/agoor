@@ -210,7 +210,8 @@
     return db;
   }
 
-  function weekOfAdvance(a) { return a.week || weekStartOf(a.date); }
+  /* السلفة بترحّل مع الشغل: سلفة يوم الجمعة بتتخصم في الأسبوع اللي بعدها (قراره ٢٤ ديسمبر ٢٠٢٦) */
+  function weekOfAdvance(a) { return a.week || workWeekOf(a.date); }
 
   function earliestWeek(db) {
     var list = [];
