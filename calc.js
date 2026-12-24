@@ -210,7 +210,8 @@
     return db;
   }
 
-  function weekOfAdvance(a) { return a.week || weekStartOf(a.date); }
+  /* السلفة بتتخصم في أسبوعها، والجمعة بترحّل للأسبوع اللي بعدها زي شغلها */
+  function weekOfAdvance(a) { return a.week || workWeekOf(a.date); }
 
   function earliestWeek(db) {
     var list = [];
