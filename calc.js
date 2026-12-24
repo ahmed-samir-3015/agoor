@@ -323,14 +323,18 @@
   }
   function salaryAt(db, w, month) {
     if (!w) return 0;
-    return rateAt(db, 'salary.' + w.id, month, Number(w.salary || 0));
+    /* الراتب الشهري مبلغ واحد للشهر: أي تغيير جوّه الشهر بيسري على الشهر كله،
+       والشهور اللي فاتت ما بتتغيّرش */
+    return rateAt(db, 'salary.' + w.id, String(month) + '-31', Number(w.salary || 0));
   }
   function salarySummary(db, month) {
     var out = [];
     (db.workers || []).forEach(function (w) {
-      if (!isMonthly(w) || w.active === false) return;
-      var amount = R(salaryAt(db, w, month));
+      if (!isMonthly(w)) return;
       var pays = (db.payments || []).filter(function (p) { return p.workerId === w.id && p.month === month; });
+      /* اللي اتشال من الشهري وعليه دفعات الشهر ده يفضل باين — الفلوس اللي اتدفعت ما تختفيش */
+      if (w.active === false && !pays.length) return;
+      var amount = R(salaryAt(db, w, month));
       var paid = pays.reduce(function (sum, p) { return R(sum + Number(p.amount || 0)); }, 0);
       out.push({ id: w.id, name: w.name, amount: amount, paid: paid, left: R(amount - paid), payments: pays });
     });
@@ -733,8 +737,25 @@
     var oneoffs = (db.oneoffs || []).filter(function (o) { return weekStartOf(o.date) === weekStart; });
     var oneoffsTotal = oneoffs.reduce(function (s, o) { return R(s + Number(o.amount || 0)); }, 0);
 
+    /* يوميات الشهري (الغفير / مدير العمال): أي يوم اشتغلوه بيتحسب هنا لوحده —
+       الراتب الشهري ودفعاته بره حساب الأسبوع خالص */
+    var monDayLines = [];
+    days.forEach(function (dt) {
+      var dd = db.days && db.days[dt];
+      if (!dd || !dd.monDays) return;
+      Object.keys(dd.monDays).forEach(function (wid) {
+        var rec = dd.monDays[wid];
+        var amt = Number((rec && rec.amount) || 0);
+        if (!isFinite(amt) || amt <= 0) return;
+        var mw = (db.workers || []).filter(function (w) { return w.id === wid; })[0];
+        if (!mw || !isMonthly(mw)) return;
+        monDayLines.push({ date: dt, workerId: wid, name: mw.name, amount: R(amt) });
+      });
+    });
+    var monDaysTotal = monDayLines.reduce(function (s, x) { return R(s + x.amount); }, 0);
+
     var totals = { tile: 0, interlock: 0, truck: 0, workerExtras: workerExtras, crewExtras: crewExtras,
-                   oneoffs: R(oneoffsTotal), advances: 0, carriedIn: 0, carriedOut: 0, gross: 0, net: 0,
+                   oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, carriedIn: 0, carriedOut: 0, gross: 0, net: 0,
                    crewMetres: 0, crewMoney: 0, factoryDaily: factoryDaily,
                    factoryItems: R(factoryItemsTotal) };
     list.forEach(function (r) {
@@ -751,7 +772,7 @@
       totals.crewMetres = R(totals.crewMetres + crews[cid].metres);
       totals.crewMoney = R(totals.crewMoney + crews[cid].total);
     });
-    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.oneoffs + totals.factoryItems);
+    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.oneoffs + totals.monDays + totals.factoryItems);
 
     return {
       weekStart: weekStart,
@@ -766,6 +787,7 @@
       factoryItems: factoryItems,
       extras: (db.extras || []).filter(function (x) { return x.week === weekStart; }),
       oneoffs: oneoffs,
+      monDays: monDayLines,
       totals: totals
     };
   }
