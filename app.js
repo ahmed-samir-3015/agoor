@@ -246,7 +246,7 @@
   var S = { tab: 'day', date: C.todayStr(), entry: null, editing: null, pricesWeek: null,
             flash: null, setSub: null, q: null, dirty: false, month: null, monthWid: null };
   var LAST_BACKUP = null;
-  /* الجمعة يوم إضافي: مش جزء من الأسبوع، لكن تقدر تفتحه وتسجّل فيه */
+  /* الجمعة: تقدر تفتحها وتسجّل فيها، وشغلها بيتحسب في الأسبوع اللي بعدها */
   var hashTab = (location.hash || '').replace('#', '');
   if (hashTab === 'prices') { S.tab = 'settings'; S.setSub = 'prices'; }
   else if (['day', 'settle', 'workers', 'settings'].indexOf(hashTab) !== -1) S.tab = hashTab;
@@ -396,7 +396,7 @@
     });
     var friD = C.addDays(ws, 6);
     html += '<button class="daychip extra' + (friD === S.date ? ' on' : '') + (C.dayHasData(DB.days[friD]) ? ' has' : '') + '" data-act="pick" data-date="' + friD + '">' +
-      '<span class="dn">' + C.dayName(friD) + '</span><span class="dd">' + C.parseYmd(friD).getDate() + '</span><span class="dx">إضافي</span></button>';
+      '<span class="dn">' + C.dayName(friD) + '</span><span class="dd">' + C.parseYmd(friD).getDate() + '</span><span class="dx">للأسبوع الجاي</span></button>';
     html += '</div>';
 
     /* حضور النهاردة: مقسّم بالأقسام والطقم — للعرض بس، مش بيدفع ولا بيخصم */
@@ -1018,8 +1018,8 @@
       (sm.crewDailyWages ? '<div class="advrow"><span>يوميات عمال الأطقم بالأرقام الفعلية <small>جوّه إجمالي الإنترلوك — مش مصروف زيادة</small></span><b>' + money(sm.crewDailyWages) + '</b></div>' : '') +
       '<p class="note">' + esc(expBits.join(' · ')) + '.</p></section>';
 
-    /* شغل يوم الجمعة (إضافي) — داخل إجمالي الأسبوع زي أي يوم */
-    var friD = C.addDays(ws, 6);
+    /* شغل الجمعة اللي قبل الأسبوع ده — بيتحسب هنا وبيتصرف مع خميس الأسبوع */
+    var friD = C.addDays(ws, -1);
     var friDay = DB.days[friD];
     if (C.dayHasData(friDay)) {
       var friM = 0, friTile = 0, friInterM = 0, friTruck = 0, friDaily = 0;
@@ -1037,8 +1037,8 @@
         if (e.takhlee) friDaily = C.R(friDaily + (Number(e.rate) || Number(DB.settings.takhleeRate || 300)));
         else if (ww.payType === 'daily') friDaily = C.R(friDaily + (Number(e.rate) || C.crewWage(DB, ww, ws)));
       });
-      html += '<section class="card fridaycard"><header class="cardhead"><h2>شغل يوم الجمعة</h2><span class="hint">يوم إضافي</span></header>' +
-        '<p class="note">الجمعة بره أسبوع السبت–الخميس، بس أي شغل يتسجّل فيها بيدخل في إجمالي الأسبوع ده.</p>' +
+      html += '<section class="card fridaycard"><header class="cardhead"><h2>شغل الجمعة</h2><span class="hint">داخل الأسبوع ده</span></header>' +
+        '<p class="note">شغل الجمعة بيتحسب في الأسبوع اللي بعدها، وبيتصرف مع خميسه. الأرقام دي جوّه إجماليات الأسبوع ده.</p>' +
         '<div class="advrow"><span>أمتار البلاط <small>' + C.shortDate(friD) + '</small></span><b>' + fmt(friM) + ' م · ' + money(friTile) + '</b></div>' +
         '<div class="advrow"><span>أمتار الإنترلوك <small>جوّه إجمالي الأطقم</small></span><b>' + fmt(friInterM) + ' م</b></div>' +
         (friDaily ? '<div class="advrow"><span>يوميات وتخليع مسجّل الجمعة</span><b>' + money(friDaily) + '</b></div>' : '') +
