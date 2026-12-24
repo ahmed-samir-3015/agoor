@@ -448,3 +448,35 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .sethead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .sethead .weektitle{text-align:right}
 .oneline{font-size:15px;line-height:1.6;color:var(--ink);padding:0 14px;margin:0 0 12px}
+
+/* ---------- يوم الجمعة (إضافي) ---------- */
+.daychip.extra{border-style:dashed;border-color:#c9a94b}
+.daychip.extra .dx{font-size:9px;font-weight:800;color:#8a6d1f;letter-spacing:0}
+.daychip.extra.on .dx{color:#f7e6b0}
+.daychip.extra.has:not(.on){box-shadow:inset 0 -3px 0 #c9a94b}
+.fridaycard{border-color:#e6d7a8;background:#fffdf4}
+
+/* ---------- الراتب الشهري ---------- */
+.mrow{display:flex;align-items:center;gap:8px;width:100%;background:#fff;border:0;border-top:1px solid #efe9f6;padding:12px 14px;font:inherit;text-align:right;min-height:54px}
+.mrow:first-of-type{border-top:0}
+.mrow .nm{font-size:15px;font-weight:800;flex:1}
+.mrow .mg{font-size:12.5px;color:#6b5b7f}
+.mrow .ml{font-size:13px;font-weight:800;color:var(--green);white-space:nowrap}
+.monbox{background:#f7f2fc;border:1px solid #e8dff5;border-radius:12px;padding:6px 12px;margin:8px 0}
+.monbox .gline{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:14.5px;border-top:1px solid #ece4f6}
+.monbox .gline:first-child{border-top:0}
+.monbox .gline.total{font-weight:800;font-size:16px}
+.sheet.msheet .weeknav{margin:6px 0 4px}
+
+/* ---------- شريط الحفظ في الإعدادات ---------- */
+.savebar{
+  position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:10px;
+  margin:10px 0 6px;padding:10px 12px;border-radius:12px;border:1px solid #d8e9de;
+  background:#eef9f2;box-shadow:0 -6px 16px rgba(75,33,120,.06);
+}
+.savebar .sv{flex:1;font-size:13.5px;font-weight:800;color:#1f7a4d}
+.savebar .btn{width:auto;margin:0;padding:10px 22px;flex:0 0 auto}
+.savebar.saved{border-color:#d8e9de;background:#eef9f2}
+.savebar.saved .btn{opacity:.55}
+.savebar.dirty{border-color:#f0d8a8;background:#fdf6e8}
+.savebar.dirty .sv{color:#8a6d1f}

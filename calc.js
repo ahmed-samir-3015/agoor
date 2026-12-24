@@ -35,6 +35,19 @@
     for (i = 0; i < 6; i++) out.push(addDays(startStr, i));
     return out;
   }
+  /* يوم فيه شغل حقيقي (الحضور لوحده مش شغل) */
+  function dayHasData(d) {
+    if (!d) return false;
+    return !!((d.tileWork || []).length || Object.keys(d.entries || {}).length ||
+              Object.keys(d.crewMetres || {}).length || (d.trips || []).length);
+  }
+  /* أيام الأسبوع: السبت للخميس، والجمعة بتيجي زيادة لو فيها شغل مسجّل */
+  function weekDays(db, startStr) {
+    var out = workDays(startStr);
+    var fri = addDays(startStr, 6);
+    if (dayHasData(db && db.days && db.days[fri])) out.push(fri);
+    return out;
+  }
   function dayName(dateStr) { return DAY_NAMES[parseYmd(dateStr).getDay()]; }
   function shortDate(dateStr) {
     var d = parseYmd(dateStr);
@@ -112,7 +125,14 @@
     return rateAt(db, 'wage.' + w.id, weekStart, own);
   }
 
-  /* فرد الأرضية على سطر بلاط: مربوط بصانع موجود في السطر، أو دوره أرضية وفيه صانع معاه */
+  /* أرضية ممكن يخدم أكتر من صانع: servesIds مصفوفة، وبنقرأ servesId القديمة كمان */
+  function servesOf(w) {
+    if (!w) return [];
+    if (w.servesIds && w.servesIds.length) return w.servesIds.slice();
+    return w.servesId ? [w.servesId] : [];
+  }
+
+  /* فرد الأرضية على سطر بلاط: بيخدم أي صانع موجود في السطر، أو دوره أرضية وفيه صانع معاه */
   function tileHelpers(ids, byId) {
     var hasMaker = ids.some(function (id) {
       var w = byId[id];
@@ -121,7 +141,7 @@
     return ids.filter(function (id) {
       var w = byId[id];
       if (!w) return false;
-      if (w.servesId && ids.indexOf(w.servesId) !== -1) return true;
+      if (servesOf(w).some(function (sid) { return ids.indexOf(sid) !== -1; })) return true;
       return hasMaker && w.defRole === 'ardiya';
     });
   }
@@ -130,13 +150,15 @@
   function metresOf(entry, w, dayData, allWorkers) {
     if (!entry) return 0;
     var own = (entry.metres === null || entry.metres === undefined || entry.metres === '') ? 0 : Number(entry.metres);
-    if (w && w.servesId && dayData && dayData.entries) {
-      var boss = dayData.entries[w.servesId];
-      if (boss && boss.place === 'tile') {
-        var bm = (boss.metres === null || boss.metres === undefined || boss.metres === '') ? 0 : Number(boss.metres);
-        return bm;
+    var serves = servesOf(w);
+    if (serves.length && dayData && dayData.entries) {
+      for (var si = 0; si < serves.length; si++) {
+        var boss = dayData.entries[serves[si]];
+        if (boss && boss.place === 'tile') {
+          var bm = (boss.metres === null || boss.metres === undefined || boss.metres === '') ? 0 : Number(boss.metres);
+          return bm;
+        }
       }
-      return own;
     }
     return own;
   }
@@ -213,7 +235,7 @@
 
   /* ملخص الأسبوع: أمتار ومصاريف للعرض بس — مش داخل في أي حساب أجور ولا خصم */
   function weekSummary(db, weekStart) {
-    var days = workDays(weekStart);
+    var days = weekDays(db, weekStart);
     var out = { tileMetres: 0, tileByRole: {}, interlockMetres: 0, interlockByProduct: {},
                 trips: 0, tripAmount: 0, advances: 0, oneoffs: 0, crewDailyWages: 0,
                 factoryExpense: 0, factoryIncome: 0, expenses: 0, totalMetres: 0 };
@@ -291,8 +313,32 @@
     return out;
   }
 
+  /* ---------- الرواتب الشهرية: مبلغ في الشهر ودفعات ---------- */
+  function isMonthly(w) { return !!w && w.payType === 'monthly'; }
+  function monthOf(dateStr) { return String(dateStr || '').slice(0, 7); }
+  function monthLabel(month) {
+    var p = String(month || '').split('-');
+    var y = Number(p[0] || 0), m = Number(p[1] || 1);
+    return (MONTHS[m - 1] || '') + ' ' + y;
+  }
+  function salaryAt(db, w, month) {
+    if (!w) return 0;
+    return rateAt(db, 'salary.' + w.id, month, Number(w.salary || 0));
+  }
+  function salarySummary(db, month) {
+    var out = [];
+    (db.workers || []).forEach(function (w) {
+      if (!isMonthly(w) || w.active === false) return;
+      var amount = R(salaryAt(db, w, month));
+      var pays = (db.payments || []).filter(function (p) { return p.workerId === w.id && p.month === month; });
+      var paid = pays.reduce(function (sum, p) { return R(sum + Number(p.amount || 0)); }, 0);
+      out.push({ id: w.id, name: w.name, amount: amount, paid: paid, left: R(amount - paid), payments: pays });
+    });
+    return out;
+  }
+
   function computeWeek(db, weekStart, opts) {
-    var days = workDays(weekStart);
+    var days = weekDays(db, weekStart);
     var carries = (!opts || !opts.noCarry) ? carryTable(db, weekStart) : {};
     var settings = db.settings || {};
     var rates = (opts && opts.rates) || defaultRates(db, weekStart);
@@ -300,6 +346,7 @@
     var lines = { tile: [], interlock: [], truck: [], crews: [] };
 
     (db.workers || []).forEach(function (w) {
+      if (isMonthly(w)) return;   /* الراتب الشهري بيتحسب لوحده — مش داخل أجور الأسبوع */
       rows[w.id] = {
         id: w.id, name: w.name, active: w.active !== false,
         days: 0, tileDays: 0, tileMetres: 0, tileAmt: 0,
@@ -468,6 +515,7 @@
     var factoryDailyLines = [];
     (db.workers || []).forEach(function (w) {
       if (w.defPlace === 'truck' || w.payType === 'trip') return;
+      if (isMonthly(w)) return;
       var wr = crewWage(db, w, weekStart);
       var anyCrew = null;
       var items = [];
@@ -727,7 +775,8 @@
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
-    weekSummary: weekSummary,
+    weekSummary: weekSummary, weekDays: weekDays, dayHasData: dayHasData, servesOf: servesOf,
+    isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;

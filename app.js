@@ -29,7 +29,7 @@
     if (role === 'gali' || role === 'taneem') return WORKER_ROLE_NAME.mokashta;   /* بيانات قديمة */
     return WORKER_ROLE_NAME[role] || 'بلاط';
   }
-  var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية' };
+  var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية', monthly: 'شهري' };
 
   /* ---------- الإعدادات والبيانات ---------- */
   function defaultSettings() {
@@ -52,7 +52,7 @@
   }
   function emptyDB() {
     return { v: SCHEMA, settings: defaultSettings(), workers: [], days: {}, advances: [], extras: [],
-             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [] };
+             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [], payments: [] };
   }
   function normalize(db) {
     db.settings = db.settings || defaultSettings();
@@ -62,6 +62,8 @@
     db.extras = db.extras || []; db.oneoffs = db.oneoffs || []; db.overrides = db.overrides || {};
     db.frozen = db.frozen || {}; db.rateHistory = db.rateHistory || {}; db.chargeWeek = db.chargeWeek || {};
     db.factoryItems = db.factoryItems || [];
+    db.payments = db.payments || [];
+    (db.workers || []).forEach(function (w) { if (w.servesIds === undefined) w.servesIds = w.servesId ? [w.servesId] : []; });
     (db.settings.crews || []).forEach(function (c) {
       if (c.ownerId === undefined) c.ownerId = null;
       if (!c.products || !c.products.length) {
@@ -158,7 +160,7 @@
     if (!DEMO && window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
   }
 
-  var SCHEMA = 6;
+  var SCHEMA = 7;
   var MIGRATE_FAIL = null;
   /* ترحيل من نسخة لنسخة: بنزوّد الحقول الجديدة وبنسيب كل حاجة المستخدم كتبها زي ما هي */
   var MIGRATIONS = {
@@ -219,6 +221,16 @@
       });
       db.v = 6;
       return db;
+    },
+    7: function (db) {
+      /* فرد الأرضية بقى يخدم أكتر من صانع، وبقى فيه راتب شهري (غفير / مدير عمال) ودفعاته */
+      (db.workers || []).forEach(function (w) {
+        if (w.servesIds === undefined) w.servesIds = w.servesId ? [w.servesId] : [];
+        if (w.payType === 'monthly' && w.salary === undefined) w.salary = w.rate || '';
+      });
+      db.payments = db.payments || [];
+      db.v = 7;
+      return db;
     }
   };
   function migrateDb(raw, from) {
@@ -232,9 +244,9 @@
 
   var DB = load();
   var S = { tab: 'day', date: C.todayStr(), entry: null, editing: null, pricesWeek: null,
-            flash: null, setSub: null, q: null };
+            flash: null, setSub: null, q: null, dirty: false, month: null, monthWid: null };
   var LAST_BACKUP = null;
-  if (C.parseYmd(S.date).getDay() === 5) S.date = C.addDays(S.date, -1);   /* الجمعة راحة */
+  /* الجمعة يوم إضافي: مش جزء من الأسبوع، لكن تقدر تفتحه وتسجّل فيه */
   var hashTab = (location.hash || '').replace('#', '');
   if (hashTab === 'prices') { S.tab = 'settings'; S.setSub = 'prices'; }
   else if (['day', 'settle', 'workers', 'settings'].indexOf(hashTab) !== -1) S.tab = hashTab;
@@ -382,6 +394,9 @@
       html += '<button class="daychip' + (on ? ' on' : '') + (has ? ' has' : '') + '" data-act="pick" data-date="' + dt + '">' +
         '<span class="dn">' + C.dayName(dt) + '</span><span class="dd">' + C.parseYmd(dt).getDate() + '</span></button>';
     });
+    var friD = C.addDays(ws, 6);
+    html += '<button class="daychip extra' + (friD === S.date ? ' on' : '') + (C.dayHasData(DB.days[friD]) ? ' has' : '') + '" data-act="pick" data-date="' + friD + '">' +
+      '<span class="dn">' + C.dayName(friD) + '</span><span class="dd">' + C.parseYmd(friD).getDate() + '</span><span class="dx">إضافي</span></button>';
     html += '</div>';
 
     /* حضور النهاردة: مقسّم بالأقسام والطقم — للعرض بس، مش بيدفع ولا بيخصم */
@@ -439,6 +454,13 @@
       if (truckW.length) {
         html += attGroup('العربية');
         truckW.forEach(function (x) { html += attRow(x); });
+      }
+
+      /* الشهري (غفير / مدير عمال) */
+      var monW = actW.filter(function (x) { return x.payType === 'monthly' || x.defPlace === 'monthly'; });
+      if (monW.length) {
+        html += attGroup('رواتب شهرية');
+        monW.forEach(function (x) { html += attRow(x); });
       }
 
       html += '<p class="note">علامة الحضور للعرض بس — مش بتدفع ولا بتخصم، ومش بتغيّر أي حساب. «جه» و«مجاش» على الطقم علامة للطقم كله، وكل واحد تحت الطقم ليه علامته لوحده.</p></section>';
@@ -629,7 +651,7 @@
     var out = all.filter(function (w) {
       return (w.defPlace || 'tile') === place || keepIds.indexOf(w.id) !== -1;
     });
-    return out.length ? out : all;
+    return out.length ? out : all.filter(function (w) { return w.payType !== 'monthly' && w.defPlace !== 'monthly'; });
   }
 
   function openTileSheet(recId, workerId) {
@@ -651,9 +673,11 @@
     var partners = (useDraft ? (st.partners || []) : (rec ? (rec.workers || []).slice(1) : [])) || [];
     var split = (useDraft ? st.split : (rec && rec.split)) || 'half';
     partners = partners.filter(function (id) { return id !== wid && workerById(id); });
-    S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split };
+    S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split,
+             roleTouched: useDraft ? !!st.roleTouched : !!rec };
     var rates = C.defaultRates(DB, weekOfDate());
     var others = list.filter(function (x) { return x.id !== wid; });
+    var servesTxt = C.servesOf(w).map(function (sid) { return (workerById(sid) || {}).name; }).filter(Boolean).join(' و ');
     var more = !!(st && st.recId === curId && st.more);
     S.tw.more = more;
     var html = '<div class="sheet entry"><h2>' + (rec ? 'تعديل شغل البلاط' : 'شغل البلاط') + '</h2>' +
@@ -667,7 +691,7 @@
       '<div class="fl"><span class="lbl">الدور (وسعر المتر)</span><div class="chips">' +
       TILE_ROLES.map(function (r) { return '<button class="chip' + (r.id === role ? ' on' : '') + '" data-act="tw-role" data-v="' + r.id + '">' + r.name + ' <small>' + fmt(rates.tile[r.id] || 0) + '</small></button>'; }).join('') +
       '</div></div>' +
-      bigNum('tw-metres', 'الأمتار', metres, 'م', 'سعر المتر: ' + fmt(rates.tile[role] || 0) + ' ج' + (w.servesId ? ' · ' + esc(w.name) + ' بياخد أمتار ' + esc((workerById(w.servesId) || {}).name || '') : '')) +
+      bigNum('tw-metres', 'الأمتار', metres, 'م', 'سعر المتر: ' + fmt(rates.tile[role] || 0) + ' ج' + (servesTxt ? ' · ' + esc(w.name) + ' بياخد أمتار ' + esc(servesTxt) : '')) +
       '<button class="btn primary big-save" data-act="save-tilework">حفظ</button>' +
       '<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل: اشتغل معاه حد على نفس الأمتار؟ ▾') + '</button>' +
       '<div class="edetails' + (more ? '' : ' hidden') + '">' +
@@ -675,6 +699,7 @@
       others.map(function (x) {
         return '<button class="chip' + (partners.indexOf(x.id) !== -1 ? ' on' : '') + '" data-act="tw-partner" data-v="' + x.id + '">' + esc(x.name) + '</button>';
       }).join('') + '</div></div>' +
+      '<p class="note">أي فرد أرضية بيخدم الصانع اللي في السطر بيتحسب معاه بأمتار السطر، وبيتضاف لوحده.</p>' +
       (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
         '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
         '<button class="chip' + (split === 'full' ? ' on' : '') + '" data-act="tw-split" data-v="full">كل واحد ياخد الأمتار كاملة</button>' +
@@ -703,6 +728,15 @@
     var workers = [st.workerId].concat((st.partners || []));
     workers = workers.filter(function (id, i) { return workerById(id) && workers.indexOf(id) === i; });
     if (!workers.length) { alert('اختار العامل'); return; }
+    /* فرد الأرضية اللي بيخدم أي صانع في السطر بيتضاف لوحده — إلا لو المستخدم شاله بنفسه */
+    if (!st.touched) {
+      var makers = workers.filter(function (id) { var x = workerById(id); return x && (x.defRole || '') !== 'ardiya'; });
+      activeWorkers().forEach(function (x) {
+        if (workers.indexOf(x.id) !== -1) return;
+        var sv = C.servesOf(x);
+        if (sv.some(function (sid) { return makers.indexOf(sid) !== -1; })) workers.push(x.id);
+      });
+    }
     if (st.recId) {
       var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
       if (rec) { rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; }
@@ -727,7 +761,7 @@
     });
     if (best) return best;
     var cnt = { tile: 0, interlock: 0, truck: 0 };
-    activeWorkers().forEach(function (w) { var k = w.defPlace || 'tile'; cnt[k] = (cnt[k] || 0) + 1; });
+    activeWorkers().forEach(function (w) { var k = w.defPlace || 'tile'; if (cnt[k] === undefined) return; cnt[k] = (cnt[k] || 0) + 1; });
     var bp = 'interlock', bn = -1;
     Object.keys(cnt).forEach(function (k) { if (cnt[k] > bn) { bn = cnt[k]; bp = k; } });
     return bp;
@@ -970,6 +1004,46 @@
       (sm.crewDailyWages ? '<div class="advrow"><span>يوميات عمال الأطقم بالأرقام الفعلية <small>جوّه إجمالي الإنترلوك — مش مصروف زيادة</small></span><b>' + money(sm.crewDailyWages) + '</b></div>' : '') +
       '<p class="note">' + esc(expBits.join(' · ')) + '.</p></section>';
 
+    /* شغل يوم الجمعة (إضافي) — داخل إجمالي الأسبوع زي أي يوم */
+    var friD = C.addDays(ws, 6);
+    var friDay = DB.days[friD];
+    if (C.dayHasData(friDay)) {
+      var friM = 0, friTile = 0, friInterM = 0, friTruck = 0, friDaily = 0;
+      w.lines.tile.forEach(function (l) { if (l.date === friD) { friM = C.R(friM + l.metres); friTile = C.R(friTile + l.amount); } });
+      w.lines.truck.forEach(function (l) { if (l.date === friD) friTruck = C.R(friTruck + l.amount); });
+      var friRates = C.defaultRates(DB, ws);
+      Object.keys(friDay.crewMetres || {}).forEach(function (cid) {
+        var v = friDay.crewMetres[cid];
+        var pr2 = (friRates.crews || {})[cid] || {};
+        if (v && typeof v === 'object') Object.keys(v).forEach(function (pid) { friInterM = C.R(friInterM + Number(v[pid] || 0)); });
+      });
+      Object.keys(friDay.entries || {}).forEach(function (wid) {
+        var e = friDay.entries[wid], ww = workerById(wid);
+        if (!e || !ww || e.place !== 'interlock') return;
+        if (e.takhlee) friDaily = C.R(friDaily + (Number(e.rate) || Number(DB.settings.takhleeRate || 300)));
+        else if (ww.payType === 'daily') friDaily = C.R(friDaily + (Number(e.rate) || C.crewWage(DB, ww, ws)));
+      });
+      html += '<section class="card fridaycard"><header class="cardhead"><h2>شغل يوم الجمعة</h2><span class="hint">يوم إضافي</span></header>' +
+        '<p class="note">الجمعة بره أسبوع السبت–الخميس، بس أي شغل يتسجّل فيها بيدخل في إجمالي الأسبوع ده.</p>' +
+        '<div class="advrow"><span>أمتار البلاط <small>' + C.shortDate(friD) + '</small></span><b>' + fmt(friM) + ' م · ' + money(friTile) + '</b></div>' +
+        '<div class="advrow"><span>أمتار الإنترلوك <small>جوّه إجمالي الأطقم</small></span><b>' + fmt(friInterM) + ' م</b></div>' +
+        (friDaily ? '<div class="advrow"><span>يوميات وتخليع مسجّل الجمعة</span><b>' + money(friDaily) + '</b></div>' : '') +
+        '<div class="advrow"><span>العربية</span><b>' + money(friTruck) + '</b></div></section>';
+    }
+
+    /* الرواتب الشهرية */
+    var monRows = C.salarySummary(DB, C.monthOf(S.date));
+    if (monRows.length) {
+      html += '<section class="card"><header class="cardhead"><h2>الرواتب الشهرية</h2><span class="hint">' + esc(C.monthLabel(C.monthOf(S.date))) + '</span></header>';
+      monRows.forEach(function (m) {
+        html += '<button class="mrow" data-act="msheet" data-id="' + m.id + '">' +
+          '<span class="nm">' + esc(m.name) + '</span>' +
+          '<span class="mg">مدفوع ' + fmt(m.paid) + ' من ' + fmt(m.amount) + '</span>' +
+          '<span class="ml">' + (m.left > 0 ? 'الباقي ' + fmt(m.left) + ' ج' : 'خلص الشهر ✓') + '</span></button>';
+      });
+      html += '<p class="note">الغفير ومدير العمال: راتب شهري ودفعات — بره حساب الأسبوع خالص.</p></section>';
+    }
+
     /* البلاط */
     var tileRows = w.list.filter(function (r) { return r.tileAmt !== 0; });
     if (tileRows.length) {
@@ -1166,8 +1240,11 @@
         '<button class="editbtn" data-act="edit" data-id="' + w.id + '" title="تعديل بيانات العامل">✎</button></div>';
     }
     /* الأقسام: كل قسم بمجموعته عشان العين تلاقي اللي بيدور عليه */
-    ['tile', 'interlock', 'truck'].forEach(function (pl) {
-      var grp = act.filter(function (w) { return (w.defPlace || 'tile') === pl; });
+    ['tile', 'interlock', 'truck', 'monthly'].forEach(function (pl) {
+      var grp = act.filter(function (w) {
+        if (pl === 'monthly') return w.payType === 'monthly' || w.defPlace === 'monthly';
+        return (w.defPlace || 'tile') === pl && w.payType !== 'monthly';
+      });
       if (!grp.length) return;
       html += '<div class="wgroup">' + esc(PLACE[pl]) + ' <span class="cnt">' + grp.length + '</span></div>';
       grp.forEach(function (w) { html += wrowHtml(w); });
@@ -1186,6 +1263,9 @@
   function workerSub(w) {
     var rates = C.defaultRates(DB, weekOfDate());
     var bits = [];
+    if (w.payType === 'monthly') {
+      return esc('شهري · ' + fmt(C.salaryAt(DB, w, C.monthOf(S.date))) + ' ج في الشهر');
+    }
     if (w.defPlace === 'tile') bits.push(workerRoleName(w.defRole));
     else if (w.defPlace === 'interlock') {
       var c = crewById(w.crewId);
@@ -1196,7 +1276,8 @@
       else bits.push(w.shareValue === '' || w.shareValue === undefined ? 'شير من الباقي' : (w.shareType === 'amount' ? 'شير ' + fmt(w.shareValue) + ' ج' : 'شير ' + fmt(w.shareValue) + '٪'));
     } else bits.push(w.payType === 'trip' ? 'عامل · بالنقلة' : 'سواق · ' + fmt(C.rateFor(w, rates, 'driver', weekOfDate())) + ' ج/يوم');
     if (w.rate !== '' && w.rate !== undefined && w.rate !== null) bits.push('سعره ' + fmt(w.rate));
-    if (w.servesId) { var s = workerById(w.servesId); if (s) bits.push('يخدم ' + s.name); }
+    var servesN = C.servesOf(w).map(function (sid) { return (workerById(sid) || {}).name; }).filter(Boolean);
+    if (servesN.length) bits.push('يخدم ' + servesN.join(' و '));
     return esc(bits.join(' · '));
   }
 
@@ -1205,6 +1286,7 @@
   function openWorkerStatement(wid) {
     var w = workerById(wid);
     if (!w) return;
+    if (C.isMonthly(w)) { openMonthlySheet(wid); return; }
     var ws = C.weekStartOf(S.date);
     var week = C.computeWeek(DB, ws);
     var r = week.rows[wid];
@@ -1279,6 +1361,62 @@
     openModal(html);
   }
 
+  /* ---------- الراتب الشهري: دفعات وباقي الشهر ---------- */
+  function monthShift(month, d) {
+    var p = String(month).split('-');
+    var y = Number(p[0] || 0), m = Number(p[1] || 1) - 1 + d;
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    return y + '-' + (m + 1 < 10 ? '0' : '') + (m + 1);
+  }
+  function monthlyInfo(wid, month) {
+    var w = workerById(wid);
+    var amount = C.salaryAt(DB, w, month);
+    var pays = (DB.payments || []).filter(function (p) { return p.workerId === wid && p.month === month; })
+      .slice().sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; });
+    var paid = pays.reduce(function (sum, p) { return C.R(sum + Number(p.amount || 0)); }, 0);
+    return { w: w, amount: amount, pays: pays, paid: paid, left: C.R(amount - paid) };
+  }
+  function openMonthlySheet(wid) {
+    var month = S.month || C.monthOf(S.date);
+    S.month = month; S.monthWid = wid;
+    var inf = monthlyInfo(wid, month);
+    if (!inf.w) return;
+    var paysHtml = '';
+    if (!inf.pays.length) paysHtml = '<p class="empty">مفيش دفعات الشهر ده لسه.</p>';
+    inf.pays.forEach(function (p) {
+      paysHtml += '<div class="advrow"><span>دفعة <small>' + C.dayName(p.date) + ' ' + C.shortDate(p.date) + '</small></span>' +
+        '<b>' + money(p.amount) + '</b><button class="del" data-act="del-mpay" data-id="' + p.id + '">حذف</button></div>';
+    });
+    var html = '<div class="sheet msheet"><h2>' + esc(inf.w.name) + '</h2>' +
+      '<p class="note">راتب شهري — بره حساب الأسبوع، ومش بيتأثر بأي يومية ولا شير.</p>' +
+      '<div class="weeknav"><button class="navbtn" data-act="mmonth" data-d="-1">‹</button>' +
+      '<div class="weektitle"><b>' + esc(C.monthLabel(month)) + '</b></div>' +
+      '<button class="navbtn" data-act="mmonth" data-d="1">›</button></div>' +
+      '<div class="monbox">' +
+      '<div class="gline"><span>الراتب</span><b>' + money(inf.amount) + '</b></div>' +
+      '<div class="gline"><span>المدفوع' + (inf.pays.length ? ' (' + inf.pays.length + ' دفعة)' : '') + '</span><b>' + money(inf.paid) + '</b></div>' +
+      '<div class="gline total"><span>الباقي من الشهر</span><b>' + money(inf.left) + '</b></div></div>' +
+      '<div class="stblock">' + paysHtml + '</div>' +
+      '<button class="btn primary wide" data-act="mpay">＋ سجّل دفعة</button>' +
+      '<button class="btn wide" data-act="edit" data-id="' + wid + '">تعديل الراتب</button>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">قفل</button></div></div>';
+    openModal(html);
+  }
+  function openMonthlyPay() {
+    var wid = S.monthWid;
+    var month = S.month || C.monthOf(S.date);
+    var inf = monthlyInfo(wid, month);
+    if (!inf.w) return;
+    openModal('<div class="sheet"><h2>دفعة — ' + esc(inf.w.name) + '</h2>' +
+      '<p class="note">' + esc(C.monthLabel(month)) + ' · الباقي ' + money(inf.left) + '</p>' +
+      '<label class="fl">المبلغ<input id="mp-amount" type="number" inputmode="decimal" value="' + (inf.left > 0 ? inf.left : '') + '" placeholder="1000"></label>' +
+      '<div class="quick">' + [500, 1000, 1500, 2000].map(function (v) { return '<button class="chip" data-act="mpay-quick" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+      '<label class="fl">تاريخ الدفعة<input id="mp-date" type="date" value="' + S.date + '"></label>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-mpay">حفظ الدفعة</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('mp-amount'); if (el) el.focus(); }, 60);
+  }
+
   /* ---------- إضافة عامل في ثلاث خانات ---------- */
   /* القسم بيحدّد الدور الغالب، والدور بيحدّد سعر المتر */
   function sectionDefaultRole() {
@@ -1337,6 +1475,8 @@
         (pay === 'daily' ? bigNum('q-wage', 'يوميته في اليوم', wage, 'ج', '')
           : '<p class="note">بياخد نصيبه من باقي الطقم يوم الحساب — مش محتاج رقم دلوقتي.</p>') +
         '<p class="note">من غير طقم: بتختار الطقم كل يوم من شاشة اليوم، والتطبيق يفتكر آخر طقم اشتغل فيه.</p>';
+    } else if (p === 'monthly') {
+      moneyBlock = bigNum('q-wage', 'راتبه في الشهر', wage, 'ج/شهر', 'الغفير ومدير العمال: راتب شهري ودفعات، وبره حساب الأسبوع.');
     } else {
       moneyBlock = '<div class="fl"><span class="lbl">نوعه</span><div class="chips">' +
         '<button class="chip big' + (pay !== 'trip' ? ' on' : '') + '" data-act="q-pay" data-v="daily">سواق بيومية</button>' +
@@ -1347,8 +1487,8 @@
     var html = '<div class="sheet quick"><h2>عامل جديد</h2>' +
       '<label class="fl">الاسم<input id="q-name" value="' + esc(name) + '" placeholder="اسم العامل" autocomplete="off"></label>' +
       '<div class="fl"><span class="lbl">بيشتغل أساسًا فين؟</span><div class="placepick">' +
-      ['tile', 'interlock', 'truck'].map(function (x) {
-        return '<button class="pk' + (x === p ? ' on' : '') + '" data-act="q-place" data-v="' + x + '">' + PLACE[x] + '</button>';
+      ['tile', 'interlock', 'truck', 'monthly'].map(function (x) {
+        return '<button class="pk' + (x === p ? ' on' : '') + '" data-act="q-place" data-v="' + x + '">' + (x === 'monthly' ? 'شهري' : PLACE[x]) + '</button>';
       }).join('') + '</div></div>' + moneyBlock +
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-quick">حفظ العامل</button></div>' +
@@ -1380,6 +1520,10 @@
     } else if (p === 'interlock') {
       w.payType = q.pay === 'daily' ? 'daily' : 'share';
       if (w.payType === 'daily') w.rate = Number(q.wage) > 0 ? Number(q.wage) : lastInterlockDaily();
+    } else if (p === 'monthly') {
+      w.payType = 'monthly';
+      w.salary = Number(q.wage) > 0 ? Number(q.wage) : '';
+      w.rate = '';
     } else {
       w.payType = q.pay === 'trip' ? 'trip' : 'daily';
     }
@@ -1401,14 +1545,16 @@
     var pt2 = w.payType === 'daily' || w.payType === 'covered' || w.payType === 'owner' ? w.payType : 'share';
     var rates = C.defaultRates(DB, weekOfDate());
     var crew = crewById(w.crewId);
-    var sum = p === 'tile' ? ('عامل بلاط — ' + workerRoleName(w.defRole || 'mokashta'))
+    var sum = p === 'monthly' ? ('شهري — ' + (Number(w.salary) > 0 ? fmt(w.salary) + ' ج في الشهر' : 'اكتب راتبه'))
+      : p === 'tile' ? ('عامل بلاط — ' + workerRoleName(w.defRole || 'mokashta'))
       : p === 'interlock' ? ('عضو ' + (crew ? crew.name : 'طقم') + ' — ' + (pt2 === 'daily' ? 'يومية' : pt2 === 'covered' ? 'بيتقاضى من المسؤول' : pt2 === 'owner' ? 'مسؤول الطقم' : 'شير من الباقي'))
       : ('العربية — ' + (w.payType === 'trip' ? 'عامل بالنقلة' : 'سواق بيومية ' + fmt(rates.truck.driver) + ' ج'));
+    var servesCur = w.servesIds || (w.servesId ? [w.servesId] : []);
 
     var html = '<div class="sheet"><h2>' + (id ? 'تعديل عامل' : 'عامل جديد') + '</h2>' +
       '<label class="fl">الاسم<input id="f-name" value="' + esc(w.name) + '" placeholder="اسم العامل"></label>' +
       '<div class="fl"><span class="lbl">بيشتغل أساسًا فين؟</span><div class="chips">' +
-      ['tile', 'interlock', 'truck'].map(function (x) {
+      ['tile', 'interlock', 'truck', 'monthly'].map(function (x) {
         return '<button class="chip' + (x === p ? ' on' : '') + '" data-act="f-place" data-v="' + x + '">' + PLACE[x] + '</button>';
       }).join('') + '</div></div>' +
       '<p class="note">الاختيار ده بيفتح خانات القسم بس، وتقدر تسجّله في أي قسم في أي يوم من شاشة اليوم.</p>' +
@@ -1420,10 +1566,14 @@
       '<div class="fl"><span class="lbl">دوره في البلاط</span><div class="chips">' +
       WORKER_ROLES.map(function (r) { var cur = (w.defRole === 'gali' || w.defRole === 'taneem') ? 'mokashta' : w.defRole; return '<button class="chip' + (r.id === cur ? ' on' : '') + '" data-act="f-role" data-v="' + r.id + '">' + r.name + '</button>'; }).join('') +
       '</div></div>' +
-      ((w.defRole === 'ardiya' || !w.defRole)
-        ? '<label class="fl">بيخدم صانع مين؟ (لفرد الأرضية)<select id="f-serves"><option value="">—</option>' +
-          DB.workers.filter(function (x) { return x.id !== id; }).map(function (x) { return '<option value="' + x.id + '"' + (x.id === w.servesId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
-          '</select></label>'
+      (((w.defRole === 'gali' || w.defRole === 'taneem') ? 'mokashta' : w.defRole) === 'ardiya'
+        ? '<div class="fl"><span class="lbl">بيخدم صانع مين؟ (تقدر تختار أكتر من واحد)</span><div class="chips">' +
+          DB.workers.filter(function (x) {
+            return x.id !== id && (x.defPlace || 'tile') === 'tile' && (x.defRole || '') !== 'ardiya';
+          }).map(function (x) {
+            return '<button class="chip' + (servesCur.indexOf(x.id) !== -1 ? ' on' : '') + '" data-act="f-serves" data-v="' + x.id + '">' + esc(x.name) + '</button>';
+          }).join('') + '</div>' +
+          '<p class="note">لو بيخدم صانعين: بيتحسب مع كل واحد بأمتار سطره، وسطره بيتضاف لوحده في شاشة اليوم.</p></div>'
         : '') +
       '<p class="note">أجرته = أمتار اليوم × سعر المتر. أمتار كل يوم بتتسجل من شاشة اليوم.</p></div>';
 
@@ -1471,15 +1621,20 @@
         ? 'العامل بيتحاسب على كل نقلة من «نقلات العربية» في شاشة اليوم، مش بيومية.'
         : 'السواق بياخد يومية ' + fmt(rates.truck.driver) + ' ج على كل يوم اشتغل فيه.') + '</p></div>';
 
-    html += '<div class="secbox' + (p === 'interlock' || (p === 'truck' && w.payType === 'trip') ? ' hidden' : '') + '">' +
+    html += '<div class="secbox' + (p === 'monthly' ? '' : ' hidden') + '">' +
+      '<p class="lbl2">راتب شهري</p>' +
+      '<label class="fl">الراتب في الشهر<input id="f-salary" type="number" inputmode="decimal" value="' + num(w.salary) + '" placeholder="3000"></label>' +
+      '<p class="note">الغفير ومدير العمال بره أجور الأسبوع: راتب شهري ودفعات. الدفعة بتتسجل من «الحساب» ← «الرواتب الشهرية».</p></div>';
+
+    html += '<div class="secbox' + (p === 'interlock' || p === 'monthly' || (p === 'truck' && w.payType === 'trip') ? ' hidden' : '') + '">' +
       '<label class="fl">' + (p === 'truck' ? 'سعره الخاص في اليوم' : 'سعر متره') + ' (اختياري — فاضي = سعر القسم)<input id="f-rate" type="number" inputmode="decimal" value="' + num(w.rate) + '"></label></div>' +
       '<div class="sheet-actions">' +
       (id ? '<button class="btn danger" data-act="worker-off">' + (w.active === false ? 'رجّعه شغال' : 'إيقاف') + '</button>' : '') +
       '<button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-worker">حفظ</button></div></div>';
     S.form = { defPlace: p, defRole: w.defRole, payType: w.payType, crewId: w.crewId, shareType: w.shareType || 'pct',
-               truck: w.payType === 'trip' ? 'trip' : 'daily', servesId: w.servesId || '', shareValue: w.shareValue, rate: w.rate,
-               chargeTo: w.chargeTo || '' };
+               truck: w.payType === 'trip' ? 'trip' : 'daily', servesId: w.servesId || '', servesIds: servesCur,
+               shareValue: w.shareValue, rate: w.rate, salary: w.salary, chargeTo: w.chargeTo || '' };
     openModal(html);
   }
 
@@ -1494,7 +1649,8 @@
       crewId: f.crewId || null,
       shareType: f.shareType || 'pct',
       shareValue: g('f-shareval') !== undefined ? g('f-shareval') : (f.shareValue || ''),
-      servesId: g('f-serves') !== undefined ? g('f-serves') : (f.servesId || ''),
+      servesIds: f.servesIds || (f.servesId ? [f.servesId] : []),
+      salary: g('f-salary') !== undefined ? g('f-salary') : (f.salary === undefined ? '' : f.salary),
       rate: (f.defPlace === 'interlock')
         ? (g('f-daywage') !== undefined ? g('f-daywage') : (f.rate || ''))
         : (g('f-rate') !== undefined ? g('f-rate') : (f.rate || '')),
@@ -1533,9 +1689,13 @@
       if (w.payType && w.payType !== newPay) stampTruckDays(w.id, w.payType);
       w.payType = newPay;
       w.crewId = null; w.shareValue = ''; w.servesId = '';
+    } else if (f.defPlace === 'monthly') {
+      w.payType = 'monthly'; w.crewId = null; w.shareValue = ''; w.servesIds = []; w.servesId = '';
+      w.salary = f.salary;
     } else {
       w.payType = 'metre'; w.crewId = null; w.shareValue = '';
-      w.servesId = (f.defRole === 'ardiya') ? (f.servesId || '') : '';
+      w.servesIds = (f.defRole === 'ardiya') ? (f.servesIds || []) : [];
+      w.servesId = w.servesIds[0] || '';
     }
     if (String(f.rate) !== String(prevRate === undefined ? '' : prevRate)) w.rateFrom = C.todayStr();
     w.rate = f.rate;
@@ -1560,10 +1720,13 @@
     TILE_ROLES.forEach(function (r) { html += rateRow(r.name, 'tile.' + r.id, 'ج/م'); });
     html += '<p class="note">أي رقم تغيّره بيتطبق من الأسبوع الحالي، والأسابيع اللي قبل كده تفضل بسعرها.</p></section>';
 
+    html += '<section class="card"><header class="cardhead"><h2>الإنترلوك</h2><span class="hint">التخليع</span></header>' +
+      '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
+      '<p class="note">التخليع شغل إنترلوك: بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار في يومه. الرقم ده افتراضي — وتقدر تغيّره لليوم نفسه من شاشة اليوم.</p></section>';
+
     html += '<section class="card"><header class="cardhead"><h2>العربية</h2></header>' +
       rateRow('يومية السواق', 'truck.driver', 'ج/يوم') +
       rateRow('أجرة النقلة (للعامل)', 'truck.trip', 'ج/نقلة') +
-      '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
       '<p class="note">السواق بيومية، وعامل العربية بالنقلة. أجرة النقلة دي الافتراضية، وتقدر تغيّرها لكل نقلة لوحدها من شاشة اليوم.</p></section>';
 
     html += '<section class="card"><header class="cardhead"><h2>حساب الطقم</h2></header>' +
@@ -1677,10 +1840,47 @@
       '<button class="btn wide danger" data-act="clear">مسح كل البيانات</button></section>';
   }
 
+  /* شريط الحفظ: بيوضّح إن فيه تعديل لسه ما اتحفظش، وبيأكد لما يتحفظ */
+  function saveBarHTML() {
+    var dirty = !!S.dirty;
+    return '<div class="savebar ' + (dirty ? 'dirty' : 'saved') + '" id="savebar">' +
+      '<span class="sv">' + (dirty ? 'فيه تعديل مش محفوظ' : 'كله محفوظ ✓') + '</span>' +
+      '<button class="btn primary" data-act="set-save"' + (dirty ? '' : ' disabled') + '>حفظ</button></div>';
+  }
+  function setSaveState(mode) {
+    var bar = document.getElementById('savebar');
+    if (!bar) return;
+    bar.className = 'savebar ' + mode;
+    var sv = bar.querySelector('.sv');
+    if (sv) sv.textContent = (mode === 'dirty') ? 'فيه تعديل مش محفوظ' : 'كله محفوظ ✓';
+    var btn = bar.querySelector('[data-act="set-save"]');
+    if (btn) btn.disabled = (mode !== 'dirty');
+  }
+  function markDirty() { if (!S.dirty) { S.dirty = true; setSaveState('dirty'); } }
+  function markSaved() { S.dirty = false; setSaveState('saved'); }
+  /* حفظ كل اللي في الصفحة الحالية — الزرار بيحفظ حتى لو الخانة ما اتغيّرتش */
+  function collectSettings() {
+    Array.prototype.forEach.call(main.querySelectorAll('input[data-act],select[data-act]'), function (el) {
+      var act = el.dataset.act;
+      if (act === 'rate') {
+        if (String(el.value).trim() !== '') setRate(el.dataset.key, el.value, C.weekStartOf(C.todayStr()));
+      } else if (act === 'set') { DB.settings[el.dataset.k] = el.value; }
+      else if (act === 'crew-name') { var c = crewById(el.dataset.id); if (c) c.name = el.value; }
+      else if (act === 'prod-name') {
+        var pc = crewById(el.dataset.crew);
+        var pr = pc && (pc.products || []).filter(function (x) { return x.id === el.dataset.prod; })[0];
+        if (pr) pr.name = el.value;
+      } else if (act === 'extra-name') { DB.settings.extraNames[Number(el.dataset.i)] = el.value; }
+      else if (act === 'crew-owner') { var co = crewById(el.dataset.id); if (co) co.ownerId = el.value || null; }
+    });
+    save();
+  }
+
   function renderSettings() {
     var s = DB.settings;
     var sub = S.setSub || null;
     var html = '';
+    if (S.flash) { html += '<div class="flash">' + esc(S.flash) + '</div>'; S.flash = null; }
     if (MIGRATE_FAIL) {
       html += '<section class="card warncard"><header class="cardhead"><h2>البيانات أحدث من التطبيق</h2></header>' +
         '<p>البيانات اللي على الجهاز معمولة بنسخة أحدث من التطبيق ده. مش هكتب فوقها ولا هعدّل فيها.<br>' +
@@ -1697,6 +1897,7 @@
       else if (sub === 'extras') html += extrasHTML();
       else if (sub === 'cloud') html += cloudCard();
       else html += backupHTML();
+      html += saveBarHTML();
       html += '<button class="btn wide" data-act="set-back">‹ رجوع للإعدادات</button><div class="spacer"></div>';
       main.innerHTML = html;
       return;
@@ -1707,7 +1908,7 @@
     }
     var cl = window.Cloud;
     html += '<section class="card menu">' +
-      setMenuRow('prices', 'الأسعار', 'البلاط · العربية · التخليع') +
+      setMenuRow('prices', 'الأسعار', 'البلاط · الإنترلوك والتخليع · العربية') +
       setMenuRow('crews', 'الأطقم', ((DB.settings.crews || []).length) + ' طقم · المنتجات والمسؤول') +
       setMenuRow('factory', 'بيانات المصنع', 'الاسم والتليفون اللي في الطباعة') +
       setMenuRow('extras', 'أسماء البنود الإضافية', ((s.extraNames || []).length) + ' اسم جاهز') +
@@ -1968,7 +2169,9 @@
     var d = dayData(S.date, true);
 
     switch (act) {
-      case 'tab': S.tab = t.dataset.tab; S.setSub = null; render(); break;
+      case 'tab':
+        if (S.dirty && S.tab === 'settings') { collectSettings(); S.dirty = false; }
+        S.tab = t.dataset.tab; S.setSub = null; render(); break;
       case 'pick': S.date = t.dataset.date; S.entry = null; render(); break;
       case 'week': S.date = C.addDays(S.date, Number(t.dataset.d)); S.entry = null; render(); break;
 
@@ -1987,13 +2190,14 @@
         d.tileWork = (d.tileWork || []).filter(function (r) { return r.id !== t.dataset.id; });
         save(); S.tw = null; closeModal(); render(); break;
       }
-      case 'tw-role': { readTileForm(); S.tw.role = t.dataset.v; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-role': { readTileForm(); S.tw.role = t.dataset.v; S.tw.roleTouched = true; openTileSheet(S.tw.recId, S.tw.workerId); break; }
       case 'tw-partner': {
         readTileForm();
         var pp = S.tw.partners || [];
         var pi = pp.indexOf(t.dataset.v);
         if (pi === -1) pp.push(t.dataset.v); else pp.splice(pi, 1);
         S.tw.partners = pp;
+        S.tw.touched = true;
         openTileSheet(S.tw.recId, S.tw.workerId); break;
       }
       case 'tw-split': { readTileForm(); S.tw.split = t.dataset.v === 'full' ? 'full' : 'half'; openTileSheet(S.tw.recId, S.tw.workerId); break; }
@@ -2157,8 +2361,35 @@
       case 'qadd': { var qi = document.getElementById(t.dataset.t); if (qi) { if (t.dataset.v === 'c') qi.value = ''; else qi.value = String((Number(qi.value) || 0) + Number(t.dataset.v)); } break; }
       case 'entry-more': { readEntryNum(); S.entry.more = !S.entry.more; openEntry(S.entry.workerId); break; }
       case 'tw-more': { readTileForm(); S.tw.more = !S.tw.more; openTileSheet(S.tw.recId, S.tw.workerId); break; }
-      case 'set-sub': S.setSub = t.dataset.v; render(); break;
-      case 'set-back': S.setSub = null; render(); break;
+      case 'set-sub': S.setSub = t.dataset.v; S.dirty = false; render(); break;
+      case 'set-back':
+        if (S.dirty) { collectSettings(); S.dirty = false; }
+        S.setSub = null; render(); break;
+      case 'set-save':
+        collectSettings(); S.dirty = false; S.flash = 'اتحفظت التعديلات ✓'; render(); break;
+
+      case 'msheet': openMonthlySheet(t.dataset.id); break;
+      case 'mmonth': {
+        S.month = monthShift(S.month || C.monthOf(S.date), Number(t.dataset.d));
+        openMonthlySheet(S.monthWid); break;
+      }
+      case 'mpay': openMonthlyPay(); break;
+      case 'mpay-quick': { var mpq = document.getElementById('mp-amount'); if (mpq) mpq.value = t.dataset.v; break; }
+      case 'save-mpay': {
+        var mpA = Number((document.getElementById('mp-amount').value || 0));
+        var mpD = document.getElementById('mp-date').value || S.date;
+        if (!mpA) { alert('اكتب مبلغ الدفعة'); return; }
+        DB.payments = DB.payments || [];
+        DB.payments.push({ id: uid('pay'), workerId: S.monthWid, month: S.month || C.monthOf(mpD), amount: mpA, date: mpD });
+        save();
+        S.flash = null;
+        openMonthlySheet(S.monthWid);
+        break;
+      }
+      case 'del-mpay': {
+        DB.payments = (DB.payments || []).filter(function (p) { return p.id !== t.dataset.id; });
+        save(); openMonthlySheet(S.monthWid); break;
+      }
       case 'edit': openWorkerForm(t.dataset.id); break;
       case 'wstmt': openWorkerStatement(t.dataset.id); break;
       case 'close': S.entry = null; S.form = null; closeModal(); break;
@@ -2176,6 +2407,14 @@
       case 'charge-week': {
         /* بيتعالج في حدث التغيير تحت — الضغط لوحده بياخد القيمة القديمة */
         break;
+      }
+      case 'f-serves': {
+        S.form = readForm();
+        var sv = (S.form.servesIds || []).slice();
+        var si = sv.indexOf(t.dataset.v);
+        if (si === -1) sv.push(t.dataset.v); else sv.splice(si, 1);
+        S.form.servesIds = sv;
+        openWorkerForm(S.editing, S.form); break;
       }
       case 'f-sharetype': { S.form = readForm(); S.form.shareType = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
       case 'f-truck': { S.form = readForm(); S.form.payType = t.dataset.v === 'trip' ? 'trip' : 'daily'; openWorkerForm(S.editing, S.form); break; }
@@ -2255,6 +2494,7 @@
     if (!t) return;
     var act = t.dataset.act;
     var d = dayData(S.date, true);
+    if (S.tab === 'settings' && S.setSub && ['rate', 'set', 'crew-name', 'prod-name', 'extra-name'].indexOf(act) !== -1) markDirty();
     if (act === 'tilework-metres') {
       var trec = (d.tileWork || []).filter(function (r) { return r.id === t.dataset.id; })[0];
       if (trec) {
@@ -2293,6 +2533,18 @@
   });
 
   document.addEventListener('change', function (e) {
+    /* تغيير العامل في سطر البلاط: الدور يتبع العامل الجديد بدل ما يفضل دور اللي قبله */
+    if (e.target && e.target.id === 'tw-worker') {
+      readTileForm();
+      var twNew = e.target.value;
+      var twW = workerById(twNew);
+      S.tw.workerId = twNew;
+      /* لو المستخدم اختار الدور بنفسه، اختياره بيفضل — غير كده الدور يتبع العامل الجديد */
+      if (twW && !S.tw.roleTouched) S.tw.role = C.payRole(twW.defRole) || 'gali';
+      S.tw.partners = (S.tw.partners || []).filter(function (id) { return id !== twNew; });
+      openTileSheet(S.tw.recId, twNew);
+      return;
+    }
     /* اختيار العامل في نافذة تسجيل اليوم: مالوش data-act، فلازم يتعامل قبل الفلتر */
     if (e.target && e.target.id === 'e-worker') {
       /* عامل تاني = يومية وحالة جديدة: منسحبش أرقام اللي قبله */
@@ -2351,6 +2603,10 @@
       save(); render();
     }
     else if (act === 'entry-metres' || act === 'crew-metres') { render(); }
+    if (S.tab === 'settings' && S.setSub &&
+        ['rate', 'set', 'crew-name', 'prod-name', 'extra-name', 'crew-owner', 'prod-add', 'prod-del', 'charge-week'].indexOf(act) !== -1) {
+      S.dirty = false; setSaveState('saved');
+    }
   });
 
   /* ---------- بيانات تجريبية ---------- */
