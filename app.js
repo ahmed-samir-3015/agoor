@@ -154,7 +154,8 @@
     if (MIGRATE_FAIL) { alert('البيانات اللي على الجهاز معمولة بنسخة أحدث من التطبيق. مش هكتب فوقها. نزّل نسخة احتياطية وحدّث التطبيق.'); return; }
     try { localStorage.setItem(KEY, JSON.stringify(DB)); }
     catch (e) { alert('مش قادر أحفظ البيانات على الجهاز. جرّب تفضّي مساحة.'); }
-    if (window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
+    /* النسخة التجريبية ما بتلمسش السحابة أبدًا */
+    if (!DEMO && window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
   }
 
   var SCHEMA = 6;
@@ -1606,6 +1607,10 @@
 
   function cloudCard() {
     var cl = window.Cloud;
+    if (DEMO) {
+      return '<section class="card"><header class="cardhead"><h2>السحابة</h2><span class="hint">نسخة تجريبية</span></header>' +
+        '<p class="note">دي نسخة تجريبية للتجربة بس: مفيش مزامنة ومفيش أي كتابة على حسابك. البيانات هنا بتتخزن على الجهاز لوحده.</p></section>';
+    }
     var html = '<section class="card"><header class="cardhead"><h2>السحابة</h2><span class="hint">' + esc(cl ? cl.statusText() : 'مش متاحة') + '</span></header>';
     if (!cl || !cl.state.configured) {
       html += '<p class="note">السحابة مش متظبطة على النسخة دي، والبيانات محفوظة على الموبايل بس. لو الموبايل باظ، النسخة الاحتياطية هي اللي ترجّعها.</p></section>';
@@ -2438,7 +2443,7 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () { }); });
   }
   render();
-  if (window.Cloud && window.Cloud.state.configured) {
+  if (!DEMO && window.Cloud && window.Cloud.state.configured) {
     window.Cloud.init().then(function (signed) {
       if (signed) return window.Cloud.syncNow(DB, applyRemote);
     });
