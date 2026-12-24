@@ -596,6 +596,19 @@
     });
     html += '<button class="btn wide" data-act="add-advance">＋ مصاريف لعامل</button></section>';
 
+    /* يوميات الشهري: الغفير ومدير العمال لو اشتغلوا يوم */
+    var monAll = activeWorkers().filter(function (x) { return x.payType === 'monthly' || x.defPlace === 'monthly'; });
+    if (monAll.length) {
+      var md = (DB.days[S.date] || {}).monDays || {};
+      var mdTot = monAll.reduce(function (s, x) { return s + Number((md[x.id] || {}).amount || 0); }, 0);
+      html += '<section class="card"><header class="cardhead"><h2>يوميات الشهري</h2><span class="hint">' + money(mdTot) + '</span></header>';
+      monAll.forEach(function (x) {
+        html += '<div class="advrow monrow"><span>' + esc(x.name) + '</span>' +
+          '<input class="monin" type="number" inputmode="decimal" data-act="mond" data-id="' + x.id + '" value="' + num((md[x.id] || {}).amount) + '" placeholder="0"><span class="monlbl">ج</span></div>';
+      });
+      html += '<p class="note">اكتب اليومية في الأيام اللي اشتغلوا فيها بس. اليومية داخلة في حساب الأسبوع والطباعة، وراتبهم الشهري ما بيتأثرش بيها.</p></section>';
+    }
+
     var one = DB.oneoffs.filter(function (o) { return o.date === S.date; });
     html += '<section class="card"><header class="cardhead"><h2>عمال اليوم الواحد</h2><span class="hint">' + money(one.reduce(function (s, o) { return s + Number(o.amount || 0); }, 0)) + '</span></header>';
     if (!one.length) html += '<p class="empty">لو حد اشتغل يوم واحد بس (تنضيف، تكسير، أي شغل عارض) سجّله هنا.</p>';
@@ -947,8 +960,9 @@
     t.workerGross = week.list.reduce(function (sum, r) { return C.R(sum + r.gross); }, 0);
     t.workerNet = t.net;
     t.workerPayable = week.list.reduce(function (sum, r) { return C.R(sum + Math.max(0, r.net)); }, 0);
-    t.wagesGross = C.R(t.workerGross + t.oneoffs);
-    t.wagesPayable = C.R(t.workerPayable + t.oneoffs);
+    t.monDays = C.R((week.totals && week.totals.monDays) || 0);
+    t.wagesGross = C.R(t.workerGross + t.oneoffs + t.monDays);
+    t.wagesPayable = C.R(t.workerPayable + t.oneoffs + t.monDays);
     t.weekGross = C.R(t.wagesGross + t.factoryItems);
     t.weekNet = C.R(t.weekGross - t.advances - t.carriedIn);
   }
@@ -978,7 +992,7 @@
       '<div class="tbox"><span>إجمالي الأجور قبل السلف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
       '<div class="tbox"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       '<div class="tbox"><span>صافي حساب الأسبوع (شامل بنود المصنع)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
-      '<div class="tbox net"><span>مستحق للعمال (شامل عمال اليوم الواحد)</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>';
+      '<div class="tbox net"><span>مستحق للعمال (شامل اليوم الواحد ويوميات الشهري)</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>';
 
     /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
     var sm = C.weekSummary(DB, ws);
@@ -1042,6 +1056,15 @@
           '<span class="ml">' + (m.left > 0 ? 'الباقي ' + fmt(m.left) + ' ج' : 'خلص الشهر ✓') + '</span></button>';
       });
       html += '<p class="note">الغفير ومدير العمال: راتب شهري ودفعات — بره حساب الأسبوع خالص.</p></section>';
+    }
+
+    /* يوميات الشهري: الغفير ومدير العمال لو اشتغلوا يوم */
+    if (w.monDays && w.monDays.length) {
+      html += '<section class="card"><header class="cardhead"><h2>يوميات الشهري</h2><span class="hint">' + money(w.totals.monDays) + '</span></header>';
+      w.monDays.forEach(function (m) {
+        html += '<div class="advrow"><span>' + esc(m.name) + ' <small>' + C.dayName(m.date) + ' ' + C.shortDate(m.date) + '</small></span><b>' + money(m.amount) + '</b></div>';
+      });
+      html += '<p class="note">يوميات اشتغلوها في الأسبوع — داخلة في حساب الأسبوع والطباعة. الراتب الشهري ودفعاته بره الحساب ده خالص.</p></section>';
     }
 
     /* البلاط */
@@ -1388,7 +1411,7 @@
         '<b>' + money(p.amount) + '</b><button class="del" data-act="del-mpay" data-id="' + p.id + '">حذف</button></div>';
     });
     var html = '<div class="sheet msheet"><h2>' + esc(inf.w.name) + '</h2>' +
-      '<p class="note">راتب شهري — بره حساب الأسبوع، ومش بيتأثر بأي يومية ولا شير.</p>' +
+      '<p class="note">راتب شهري — بره حساب الأسبوع، ومش بيتأثر بأي يومية ولا شير. لو اشتغل يوم، اليومية بتتسجل من «اليوم» وبتتحسب في حساب الأسبوع لوحدها.</p>' +
       '<div class="weeknav"><button class="navbtn" data-act="mmonth" data-d="-1">‹</button>' +
       '<div class="weektitle"><b>' + esc(C.monthLabel(month)) + '</b></div>' +
       '<button class="navbtn" data-act="mmonth" data-d="1">›</button></div>' +
@@ -1832,6 +1855,34 @@
     return html;
   }
 
+  function monthlyWorkers() {
+    return (DB.workers || []).filter(function (w) {
+      return (w.payType === 'monthly' || w.defPlace === 'monthly') && w.active !== false;
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+  }
+
+  /* الرواتب الشهرية: الاسم والمبلغ من هنا، والدفعات والباقي في «الحساب» */
+  function monthlyHTML() {
+    var list = monthlyWorkers();
+    var month = C.monthOf(S.date);
+    var html = '<section class="card"><header class="cardhead"><h2>الرواتب الشهرية</h2><span class="hint">' + list.length + ' شخص</span></header>';
+    if (!list.length) html += '<p class="empty">لسه مفيش حد براتب شهري. ضيف الغفير أو مدير العمال من تحت.</p>';
+    list.forEach(function (w) {
+      var inf = monthlyInfo(w.id, month);
+      html += '<div class="monrow2">' +
+        '<input class="monname" data-act="mon-name" data-id="' + w.id + '" value="' + esc(w.name) + '" placeholder="الاسم">' +
+        '<input class="monamt" type="number" inputmode="decimal" data-act="mon-amount" data-id="' + w.id + '" value="' + num(C.salaryAt(DB, w, month)) + '" placeholder="3000">' +
+        '<button class="del" data-act="mon-del" data-id="' + w.id + '">حذف</button></div>' +
+        '<p class="note monhint">' + esc(C.monthLabel(month)) + ' · مدفوع ' + fmt(inf.paid) + ' من ' + fmt(inf.amount) + ' · الباقي ' + fmt(inf.left) + ' ج — الدفعات بتتسجّل من «الحساب».</p>';
+    });
+    html += '<div class="sep"></div><p class="lbl2">＋ ضيف شخص براتب شهري</p>' +
+      '<div class="monrow2"><input id="mon-new-name" class="monname" placeholder="الاسم (الغفير، مدير العمال)">' +
+      '<input id="mon-new-amount" class="monamt" type="number" inputmode="decimal" placeholder="3000"></div>' +
+      '<button class="btn wide primary" data-act="mon-add">ضيف</button>' +
+      '<p class="note">المبلغ اللي هنا هو نفسه اللي في «الحساب ← الرواتب الشهرية». تغيير المبلغ بيسري من الأسبوع الحالي، والأسابيع اللي فاتت ما بتتغيّرش.</p></section>';
+    return html;
+  }
+
   function backupHTML() {
     return '<section class="card"><header class="cardhead"><h2>النسخ الاحتياطي</h2></header>' +
       '<p class="note">البيانات متخزنة على الموبايل، وخد نسخة احتياطية كل فترة كاحتياطي تاني.</p>' +
@@ -1872,6 +1923,12 @@
         if (pr) pr.name = el.value;
       } else if (act === 'extra-name') { DB.settings.extraNames[Number(el.dataset.i)] = el.value; }
       else if (act === 'crew-owner') { var co = crewById(el.dataset.id); if (co) co.ownerId = el.value || null; }
+      else if (act === 'mon-name') { var mwN = workerById(el.dataset.id); if (mwN) mwN.name = el.value; }
+      else if (act === 'mon-amount') {
+        var mwA = workerById(el.dataset.id);
+        var mv = String(el.value).trim();
+        if (mwA && mv !== '') { mwA.salary = Number(mv); setRate('salary.' + mwA.id, Number(mv), C.weekStartOf(C.todayStr())); }
+      }
     });
     save();
   }
@@ -1888,13 +1945,14 @@
     }
     /* شاشة فرعية: صفحة واحدة لكل حاجة */
     if (sub) {
-      var titles = { prices: 'الأسعار', crews: 'الأطقم', factory: 'بيانات المصنع', extras: 'أسماء البنود الإضافية', cloud: 'السحابة', backup: 'النسخ الاحتياطي' };
+      var titles = { prices: 'الأسعار', crews: 'الأطقم', monthly: 'الرواتب الشهرية', factory: 'بيانات المصنع', extras: 'أسماء البنود الإضافية', cloud: 'السحابة', backup: 'النسخ الاحتياطي' };
       html += '<div class="sethead"><button class="navbtn" data-act="set-back" title="رجوع">›</button>' +
         '<div class="weektitle"><b>' + esc(titles[sub] || 'الإعدادات') + '</b></div></div>';
       if (sub === 'prices') html += pricesHTML();
       else if (sub === 'crews') html += crewsHTML();
       else if (sub === 'factory') html += factoryHTML();
       else if (sub === 'extras') html += extrasHTML();
+      else if (sub === 'monthly') html += monthlyHTML();
       else if (sub === 'cloud') html += cloudCard();
       else html += backupHTML();
       html += saveBarHTML();
@@ -1910,6 +1968,7 @@
     html += '<section class="card menu">' +
       setMenuRow('prices', 'الأسعار', 'البلاط · الإنترلوك والتخليع · العربية') +
       setMenuRow('crews', 'الأطقم', ((DB.settings.crews || []).length) + ' طقم · المنتجات والمسؤول') +
+      setMenuRow('monthly', 'الرواتب الشهرية', monthlyWorkers().length + ' شخص · الراتب والدفعات') +
       setMenuRow('factory', 'بيانات المصنع', 'الاسم والتليفون اللي في الطباعة') +
       setMenuRow('extras', 'أسماء البنود الإضافية', ((s.extraNames || []).length) + ' اسم جاهز') +
       setMenuRow('cloud', 'السحابة', cl ? cl.statusText() : 'مش متاحة') +
@@ -2126,6 +2185,13 @@
       h += table('عمال اليوم الواحد', ['الاسم', 'اليوم', 'المبلغ'], b5, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.oneoffs) + '</td>');
     }
 
+    if (w.monDays && w.monDays.length) {
+      var bm = w.monDays.map(function (m) {
+        return '<tr><td class="pname">' + esc(m.name) + '</td><td>' + C.dayName(m.date) + ' ' + C.shortDate(m.date) + '</td><td class="pb">' + fmt(m.amount) + '</td></tr>';
+      }).join('');
+      h += table('يوميات الشهري', ['الاسم', 'اليوم', 'المبلغ'], bm, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.monDays) + '</td>');
+    }
+
     if (rows.length) {
       var b6 = rows.map(function (r) {
         return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
@@ -2137,6 +2203,7 @@
     h += '<div class="psum psum-audit">' +
       '<div><span>أجور عمال الكشف قبل السلف</span><b>' + money(w.totals.workerGross) + '</b></div>' +
       '<div><span>أجور عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' +
+      (w.totals.monDays ? '<div><span>يوميات الشهري</span><b>' + money(w.totals.monDays) + '</b></div>' : '') +
       '<div><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' +
       '<div><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
       '<div><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
@@ -2144,7 +2211,7 @@
       '<div><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
       (w.totals.carriedOut ? '<div><span>عجز مرحّل للأسبوع الجاي</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
       '<div><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
-      '<div class="pnet"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>' +
+      '<div class="pnet"><span>مستحق للعمال شامل اليوم الواحد ويوميات الشهري</span><b>' + money(w.totals.wagesPayable) + '</b></div></div>' +
       '<div class="psign"><span>توقيع المسؤول: ......................</span><span>التاريخ: ......................</span></div>' +
       '<div class="pfoot">' + esc(s.factoryName) + ' — ' + esc(s.phone1 || '') + ' · ' + esc(s.phone2 || '') + '</div></div>';
     return h;
@@ -2368,6 +2435,26 @@
       case 'set-save':
         collectSettings(); S.dirty = false; S.flash = 'اتحفظت التعديلات ✓'; render(); break;
 
+      case 'mon-add': {
+        var mnN = (document.getElementById('mon-new-name').value || '').trim();
+        var mnA = Number((document.getElementById('mon-new-amount').value || '').trim());
+        if (!mnN) { alert('اكتب اسم الشخص'); return; }
+        var mw0 = { id: uid('w'), name: mnN, active: true, defPlace: 'monthly', defRole: null, payType: 'monthly',
+          crewId: null, shareType: 'pct', shareValue: '', servesId: '', servesIds: [], chargeTo: '',
+          rate: '', rateFrom: C.weekStartOf(C.todayStr()), salary: mnA > 0 ? mnA : '' };
+        DB.workers.push(mw0);
+        if (mnA > 0) setRate('salary.' + mw0.id, mnA, C.weekStartOf(C.todayStr()));
+        save(); S.flash = 'اتضاف ' + mnN + ' ✓'; render(); break;
+      }
+      case 'mon-del': {
+        var mwD = workerById(t.dataset.id);
+        if (!mwD) break;
+        var hasPays = (DB.payments || []).some(function (p) { return p.workerId === mwD.id; });
+        if (!confirm(hasPays ? 'عليه دفعات مسجّلة — هيتشال من الشهري ودفعاته تفضل في السجل. تمام؟' : ('تحذف ' + mwD.name + '؟'))) break;
+        if (hasPays) { mwD.active = false; }
+        else { DB.workers = DB.workers.filter(function (x) { return x.id !== mwD.id; }); }
+        save(); S.flash = 'اتشال من الشهري'; render(); break;
+      }
       case 'msheet': openMonthlySheet(t.dataset.id); break;
       case 'mmonth': {
         S.month = monthShift(S.month || C.monthOf(S.date), Number(t.dataset.d));
@@ -2565,6 +2652,16 @@
       if (String(t.value).trim() === '') { render(); return; }
       setRate(t.dataset.key, t.value, C.weekStartOf(C.todayStr())); render();
     }
+    else if (act === 'mond') {
+      var mwM = workerById(t.dataset.id);
+      if (!mwM) return;
+      var ddM = dayData(S.date, true);
+      ddM.monDays = ddM.monDays || {};
+      var mvM = String(t.value).trim();
+      if (mvM === '' || Number(mvM) <= 0) { delete ddM.monDays[mwM.id]; }
+      else { ddM.monDays[mwM.id] = { amount: Number(mvM) }; }
+      save(); render();
+    }
     else if (act === 'charge-week') {
       var cwid = t.dataset.id;
       var cws = weekOfDate();
@@ -2604,7 +2701,7 @@
     }
     else if (act === 'entry-metres' || act === 'crew-metres') { render(); }
     if (S.tab === 'settings' && S.setSub &&
-        ['rate', 'set', 'crew-name', 'prod-name', 'extra-name', 'crew-owner', 'prod-add', 'prod-del', 'charge-week'].indexOf(act) !== -1) {
+        ['rate', 'set', 'crew-name', 'prod-name', 'extra-name', 'crew-owner', 'mon-name', 'mon-amount', 'prod-add', 'prod-del', 'charge-week'].indexOf(act) !== -1) {
       S.dirty = false; setSaveState('saved');
     }
   });

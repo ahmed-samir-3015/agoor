@@ -480,3 +480,13 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .savebar.saved .btn{opacity:.55}
 .savebar.dirty{border-color:#f0d8a8;background:#fdf6e8}
 .savebar.dirty .sv{color:#8a6d1f}
+
+/* يوميات الشهري */
+.monrow{display:flex;align-items:center;gap:8px}
+.monrow span:first-child{flex:1;min-width:0}
+.monin{width:96px;text-align:center;font-weight:800;border:1px solid var(--line);border-radius:10px;padding:8px 6px;background:#fff;font-size:15px}
+.monlbl{color:var(--ink-soft);font-size:13px}
+.monrow2{display:flex;align-items:center;gap:8px;margin:6px 0}
+.monname{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:15px;background:#fff}
+.monamt{width:104px;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-family:inherit;font-size:15px;font-weight:800;background:#fff}
+.monhint{margin:0 0 10px;font-size:12px}
