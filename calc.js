@@ -213,9 +213,19 @@
   /* السلفة بترحّل مع الشغل: سلفة يوم الجمعة بتتخصم في الأسبوع اللي بعدها (قراره ٢٤ ديسمبر ٢٠٢٦) */
   function weekOfAdvance(a) { return a.week || workWeekOf(a.date); }
 
+  /* سجل الدفع: المبالغ اللي اتدفعت فعلًا لعامل في أسبوع معيّن */
+  function paidInWeek(db, workerId, weekStart) {
+    var list = (db.payouts || []).filter(function (p) {
+      return p && p.workerId === workerId && (p.week || weekStartOf(p.date)) === weekStart;
+    });
+    var total = list.reduce(function (s, p) { return R(s + Number(p.amount || 0)); }, 0);
+    return { any: list.length > 0, total: R(total), list: list };
+  }
+
   function earliestWeek(db) {
     var list = [];
     (db.advances || []).forEach(function (a) { list.push(weekOfAdvance(a)); });
+    (db.payouts || []).forEach(function (p) { list.push(p.week || weekStartOf(p.date)); });
     list.sort();
     return list[0] || null;
   }
@@ -232,8 +242,15 @@
         var r = wk.rows[ww.id];
         if (!r) return;
         var prev = out[ww.id] || 0;
-        var due = r.gross - r.advances - prev;
-        out[ww.id] = due < 0 ? R(-due) : 0;
+        var due = R(r.gross - r.advances - prev);
+        var pay = paidInWeek(db, ww.id, w);
+        if (pay.any) {
+          /* الأسبوع اتقفل بدفعة مسجّلة: الفرق بين الصافي والمدفوع هو اللي بيرحّل
+             (موجب = خد أكتر فهيتخصم، سالب = لسه له فهيتزاد) */
+          out[ww.id] = R(pay.total - due);
+        } else {
+          out[ww.id] = due < 0 ? R(-due) : 0;
+        }
       });
       w = addDays(w, 7); guard++;
     }
@@ -736,6 +753,21 @@
       return r;
     });
 
+    /* سجل الدفع: اللي اتدفع فعلًا، والفرق عن الصافي، واللي بيرحّل للأسبوع الجاي */
+    var payoutLines = [];
+    var paidTotal = 0;
+    list.forEach(function (r) {
+      var pay = paidInWeek(db, r.id, weekStart);
+      r.paid = R(pay.total);
+      r.settled = !!pay.any;
+      r.settleDiff = R(r.net - r.paid);                 /* موجب = لسه له، سالب = خد أكتر */
+      r.carryNext = r.settled ? R(r.paid - r.net) : (r.net < 0 ? R(-r.net) : 0);
+      r.carriedOut = r.carryNext > 0 ? r.carryNext : 0;
+      r.carriedFor = r.carryNext < 0 ? R(-r.carryNext) : 0;
+      paidTotal = R(paidTotal + r.paid);
+      if (pay.any) payoutLines.push({ workerId: r.id, name: r.name, net: r.net, paid: r.paid, diff: r.settleDiff, carryNext: r.carryNext });
+    });
+
     /* بنود المصنع: مصاريف أو إيرادات على المصنع نفسه، مش على عامل ولا طقم */
     var factoryItems = (db.factoryItems || []).filter(function (x) { return x.week === weekStart; });
     var factoryItemsTotal = factoryItems.reduce(function (sum, x) { return R(sum + Number(x.amount || 0)); }, 0);
@@ -762,7 +794,8 @@
     var monDaysTotal = monDayLines.reduce(function (s, x) { return R(s + x.amount); }, 0);
 
     var totals = { tile: 0, interlock: 0, truck: 0, workerExtras: workerExtras, crewExtras: crewExtras,
-                   oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, carriedIn: 0, carriedOut: 0, gross: 0, net: 0,
+                   oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, carriedIn: 0, carriedOut: 0,
+                   paid: R(paidTotal), carriedFor: 0, gross: 0, net: 0,
                    crewMetres: 0, crewMoney: 0, factoryDaily: factoryDaily,
                    factoryItems: R(factoryItemsTotal) };
     list.forEach(function (r) {
@@ -773,6 +806,7 @@
       totals.advances = R(totals.advances + r.advances);
       totals.carriedIn = R(totals.carriedIn + r.carriedIn);
       totals.carriedOut = R(totals.carriedOut + r.carriedOut);
+      totals.carriedFor = R(totals.carriedFor + (r.carriedFor || 0));
       totals.net = R(totals.net + r.net);
     });
     Object.keys(crews).forEach(function (cid) {
@@ -795,6 +829,7 @@
       extras: (db.extras || []).filter(function (x) { return x.week === weekStart; }),
       oneoffs: oneoffs,
       monDays: monDayLines,
+      payouts: payoutLines,
       totals: totals
     };
   }
@@ -803,7 +838,7 @@
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
-    weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
+    weekOfAdvance: weekOfAdvance, paidInWeek: paidInWeek, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
     weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
