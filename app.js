@@ -52,7 +52,7 @@
   }
   function emptyDB() {
     return { v: SCHEMA, settings: defaultSettings(), workers: [], days: {}, advances: [], extras: [],
-             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [], payments: [] };
+             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [], payments: [], payouts: [] };
   }
   function normalize(db) {
     db.settings = db.settings || defaultSettings();
@@ -63,6 +63,7 @@
     db.frozen = db.frozen || {}; db.rateHistory = db.rateHistory || {}; db.chargeWeek = db.chargeWeek || {};
     db.factoryItems = db.factoryItems || [];
     db.payments = db.payments || [];
+    db.payouts = db.payouts || [];
     (db.workers || []).forEach(function (w) { if (w.servesIds === undefined) w.servesIds = w.servesId ? [w.servesId] : []; });
     (db.settings.crews || []).forEach(function (c) {
       if (c.ownerId === undefined) c.ownerId = null;
@@ -1197,6 +1198,25 @@
     });
     html += '<button class="btn wide" data-act="add-oneoff">＋ عامل يوم</button></section>';
 
+    /* سجل الدفع: اللي اتدفع فعلًا والفرق عن الصافي */
+    var payRows = w.list.filter(function (r) { return r.net !== 0 || r.paid || r.carriedIn !== 0; });
+    if (payRows.length) {
+      html += '<section class="card"><header class="cardhead"><h2>سجل الدفع</h2><span class="hint">اتدفع ' + money(w.totals.paid) + '</span></header>' +
+        '<p class="note">اكتب اللي دفعته فعلًا لكل واحد. الفرق بين الصافي والمدفوع بيتحسب لوحده وبيترحّل للأسبوع الجاي: زيادة = رصيد ليه، وناقص = باقي عليه.</p>';
+      payRows.forEach(function (r) {
+        var diff;
+        if (!r.settled) diff = '<span class="paydiff none">ما اتدفعش</span>';
+        else if (Math.abs(r.settleDiff) < 0.5) diff = '<span class="paydiff ok">مطابق ✓</span>';
+        else if (r.settleDiff > 0) diff = '<span class="paydiff under">باقي له ' + fmt(r.settleDiff) + '</span>';
+        else diff = '<span class="paydiff over">خد زيادة ' + fmt(-r.settleDiff) + '</span>';
+        html += '<button class="payrow" data-act="pay-sheet" data-id="' + r.id + '">' +
+          '<span class="pnm">' + esc(r.name) + '</span>' +
+          '<span class="pmg">الصافي ' + fmt(r.net) + (r.settled ? ' · مدفوع ' + fmt(r.paid) : '') + '</span>' +
+          diff + '</button>';
+      });
+      html += '<p class="note">الفرق بيروح للأسبوع اللي بعده لوحده، وبيبان هناك «مرحّل عليه» أو «مرحّل له».</p></section>';
+    }
+
     /* كشف كل عامل */
     var finalRows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
     html += '<section class="card"><header class="cardhead"><h2>كشف كل عامل</h2></header>';
@@ -1224,11 +1244,15 @@
       (w.totals.factoryDaily ? '<div class="gline memo"><span>من الانترلوك: يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
       '<div class="gline total"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
       '<div class="gline"><span>سلف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
-      (w.totals.carriedIn ? '<div class="gline"><span>مرحّل من أسابيع سابقة</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
+      (w.totals.carriedIn > 0 ? '<div class="gline"><span>مرحّل عليه من أسابيع سابقة</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
+      (w.totals.carriedIn < 0 ? '<div class="gline"><span>مرحّل له من أسابيع سابقة</span><b>' + money(-w.totals.carriedIn) + '</b></div>' : '') +
       '<div class="gline total"><span>صافي حساب الأسبوع (مش مبلغ الصرف)</span><b>' + money(w.totals.weekNet) + '</b></div>' +
       (w.totals.carriedOut ? '<div class="gline"><span>عجز مرحّل للأسبوع الجاي، مش خصم من باقي العمال</span><b>' + money(w.totals.carriedOut) + '</b></div>' : '') +
       '<div class="gline"><span>مستحق لعمال الكشف فقط</span><b>' + money(w.totals.workerPayable) + '</b></div>' +
-      '<div class="gline total net"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div></section>';
+      '<div class="gline total net"><span>مستحق للعمال شامل عمال اليوم الواحد</span><b>' + money(w.totals.wagesPayable) + '</b></div>' +
+      (w.totals.paid ? '<div class="gline"><span>اتدفع من الأسبوع ده</span><b>' + money(w.totals.paid) + '</b></div>' : '') +
+      (w.totals.paid ? '<div class="gline"><span>الباقي من الأسبوع بعد الدفعات</span><b>' + money(C.R(w.totals.wagesPayable - w.totals.paid)) + '</b></div>' : '') +
+      (w.totals.carriedFor ? '<div class="gline"><span>لسه ليهم عندك (هيتزاد الأسبوع الجاي)</span><b>' + money(w.totals.carriedFor) + '</b></div>' : '') + '</section>';
 
     html += '<div class="actions"><button class="btn wide" data-act="advance-next">＋ سلفة تخصم من الأسبوع الجاي</button>' +
       '<button class="btn primary wide" data-act="print">طباعة / PDF</button></div><div class="spacer"></div>';
@@ -1375,13 +1399,50 @@
         '<div class="stline tot"><span>الإجمالي</span><b>' + money(r.gross) + '</b></div>' +
         (advHtml ? '<div class="stsub">السلف</div>' + advHtml : '') +
         '<div class="stline"><span>السلف</span><b>' + (r.advances ? '− ' + money(r.advances) : money(0)) + '</b></div>' +
-        '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>' + (r.carriedIn ? '− ' + money(r.carriedIn) : money(0)) + '</b></div>' +
+        (r.carriedIn > 0 ? '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>− ' + money(r.carriedIn) + '</b></div>' : '') +
+        (r.carriedIn < 0 ? '<div class="stline"><span>مرحّل له من الأسبوع اللي فات</span><b>+ ' + money(-r.carriedIn) + '</b></div>' : '') +
+        (r.carriedIn ? '' : '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>' + money(0) + '</b></div>') +
         '<div class="stline tot net"><span>الصافي</span><b>' + money(r.net) + '</b></div>' +
-        (r.carriedOut ? '<div class="stline carryout"><span>عجز بيتحول للأسبوع الجاي (مش خصم من حد تاني)</span><b>' + money(r.carriedOut) + '</b></div>' : '') +
+        (r.settled ? '<div class="stline"><span>المدفوع</span><b>− ' + money(r.paid) + '</b></div>' : '') +
+        (r.settled ? (Math.abs(r.settleDiff) < 0.5 ? '<div class="stline okline"><span>مطابق — خلص</span><b>✓</b></div>'
+          : (r.settleDiff > 0 ? '<div class="stline carryout"><span>باقي له، بيتحول للأسبوع الجاي</span><b>' + money(r.settleDiff) + '</b></div>'
+                              : '<div class="stline okline"><span>خد زيادة، بتتخصم من الأسبوع الجاي</span><b>' + money(-r.settleDiff) + '</b></div>')) : '') +
+        (!r.settled && r.carriedOut ? '<div class="stline carryout"><span>عجز بيتحول للأسبوع الجاي (مش خصم من حد تاني)</span><b>' + money(r.carriedOut) + '</b></div>' : '') +
       '</div>' +
       '<div class="actions"><button class="btn" data-act="edit" data-id="' + wid + '">تعديل بيانات العامل</button>' +
       '<button class="btn wide" data-act="close">قفل</button></div></div>';
     openModal(html);
+  }
+
+  /* ---------- سجل الدفع الأسبوعي ---------- */
+  function openPayoutSheet(wid) {
+    var ws = C.weekStartOf(S.date);
+    var w = C.computeWeek(DB, ws);
+    var list = w.list.filter(function (r) { return r.net !== 0 || r.paid || r.carriedIn !== 0; });
+    if (!list.length) { alert('مفيش حد ليه حساب الأسبوع ده.'); return; }
+    var cur = wid || list[0].id;
+    var r = w.rows[cur];
+    if (!r) { cur = list[0].id; r = w.rows[cur]; }
+    var mine = (DB.payouts || []).filter(function (p) { return p.workerId === cur && p.week === ws; });
+    var paidHtml = '';
+    mine.forEach(function (p) {
+      paidHtml += '<div class="advrow"><span>دفعة <small>' + C.dayName(p.date) + ' ' + C.shortDate(p.date) + '</small></span>' +
+        '<b>' + money(p.amount) + '</b><button class="del" data-act="del-payout" data-id="' + p.id + '">حذف</button></div>';
+    });
+    var remaining = C.R(r.net - r.paid);
+    var html = '<div class="sheet"><h2>دفعت — ' + esc(r.name) + '</h2>' +
+      '<p class="note">الصافي ' + money(r.net) + (r.paid ? ' · اتدفع ' + money(r.paid) : '') + ' · الباقي ' + money(remaining) + '</p>' +
+      (paidHtml ? '<div class="stblock">' + paidHtml + '</div>' : '') +
+      '<label class="fl">المبلغ اللي دفعته<input id="po-amount" type="number" inputmode="decimal" value="' + (remaining > 0 ? remaining : '') + '" placeholder="0"></label>' +
+      '<div class="quick">' + (remaining > 0 ? '<button class="chip" data-act="po-quick" data-v="' + remaining + '">الباقي كله</button>' : '') +
+      '<button class="chip" data-act="po-quick" data-v="' + Math.max(0, Math.round(Number(r.net || 0))) + '">الصافي</button></div>' +
+      '<label class="fl">تاريخ الدفع<input id="po-date" type="date" value="' + S.date + '"></label>' +
+      '<p class="note">لو دفعت أكتر أو أقل، الفرق بيتحسب لوحده وبيترحّل للأسبوع الجاي.</p>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-payout">حفظ</button></div></div>';
+    S.payoutWid = cur;
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById('po-amount'); if (el) el.focus(); }, 60);
   }
 
   /* ---------- الراتب الشهري: دفعات وباقي الشهر ---------- */
@@ -2192,6 +2253,15 @@
       h += table('يوميات الشهري', ['الاسم', 'اليوم', 'المبلغ'], bm, '<td>الإجمالي</td><td></td><td class="pb">' + fmt(w.totals.monDays) + '</td>');
     }
 
+    if (w.payouts && w.payouts.length) {
+      var bpay = w.payouts.map(function (p) {
+        var diffTxt = Math.abs(p.diff) < 0.5 ? 'مطابق' : (p.diff > 0 ? ('باقي ' + fmt(p.diff)) : ('زيادة ' + fmt(-p.diff)));
+        return '<tr><td class="pname">' + esc(p.name) + '</td><td>' + fmt(p.net) + '</td><td>' + fmt(p.paid) + '</td><td class="pb">' + diffTxt + '</td></tr>';
+      }).join('');
+      h += table('سجل الدفع', ['الاسم', 'الصافي', 'المدفوع', 'الفرق'], bpay,
+        '<td>الإجمالي</td><td>' + fmt(w.totals.workerNet) + '</td><td>' + fmt(w.totals.paid) + '</td><td class="pb">' + fmt(C.R(w.totals.workerNet - w.totals.paid)) + '</td>');
+    }
+
     if (rows.length) {
       var b6 = rows.map(function (r) {
         return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
@@ -2454,6 +2524,20 @@
         if (hasPays) { mwD.active = false; }
         else { DB.workers = DB.workers.filter(function (x) { return x.id !== mwD.id; }); }
         save(); S.flash = 'اتشال من الشهري'; render(); break;
+      }
+      case 'pay-sheet': openPayoutSheet(t.dataset.id); break;
+      case 'po-quick': { var pq = document.getElementById('po-amount'); if (pq) pq.value = t.dataset.v; break; }
+      case 'save-payout': {
+        var poA = Number((document.getElementById('po-amount').value || 0));
+        var poD = document.getElementById('po-date').value || S.date;
+        if (!poA) { alert('اكتب المبلغ اللي دفعته'); return; }
+        DB.payouts = DB.payouts || [];
+        DB.payouts.push({ id: uid('po'), workerId: S.payoutWid, week: C.weekStartOf(S.date), date: poD, amount: poA });
+        save(); S.flash = 'اتسجل الدفع ✓'; closeModal(); render(); break;
+      }
+      case 'del-payout': {
+        DB.payouts = (DB.payouts || []).filter(function (p) { return p.id !== t.dataset.id; });
+        save(); openPayoutSheet(S.payoutWid); break;
       }
       case 'msheet': openMonthlySheet(t.dataset.id); break;
       case 'mmonth': {
