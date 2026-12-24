@@ -41,12 +41,18 @@
     return !!((d.tileWork || []).length || Object.keys(d.entries || {}).length ||
               Object.keys(d.crewMetres || {}).length || (d.trips || []).length);
   }
-  /* أيام الأسبوع: السبت للخميس، والجمعة بتيجي زيادة لو فيها شغل مسجّل */
+  /* أيام الأسبوع: السبت للخميس. والجمعة اللي قبل السبت بتتحسب مع الأسبوع ده —
+     شغل الجمعة بيتصرف مع خميس الأسبوع اللي بعدها */
   function weekDays(db, startStr) {
     var out = workDays(startStr);
-    var fri = addDays(startStr, 6);
-    if (dayHasData(db && db.days && db.days[fri])) out.push(fri);
+    var prevFri = addDays(startStr, -1);
+    if (dayHasData(db && db.days && db.days[prevFri])) out.unshift(prevFri);
     return out;
+  }
+  /* الأسبوع اللي بيتحسب فيه شغل اليوم: شغل الجمعة بيروح للأسبوع اللي بعدها */
+  function workWeekOf(dateStr) {
+    var ws = weekStartOf(dateStr);
+    return parseYmd(dateStr).getDay() === 5 ? addDays(ws, 7) : ws;
   }
   function dayName(dateStr) { return DAY_NAMES[parseYmd(dateStr).getDay()]; }
   function shortDate(dateStr) {
@@ -301,7 +307,7 @@
       });
     });
     (db.advances || []).forEach(function (a) { if (weekOfAdvance(a) === weekStart) out.advances = R(out.advances + Number(a.amount || 0)); });
-    (db.oneoffs || []).forEach(function (o) { if (weekStartOf(o.date) === weekStart) out.oneoffs = R(out.oneoffs + Number(o.amount || 0)); });
+    (db.oneoffs || []).forEach(function (o) { if (workWeekOf(o.date) === weekStart) out.oneoffs = R(out.oneoffs + Number(o.amount || 0)); });
     (db.factoryItems || []).forEach(function (x) {
       if (x.week !== weekStart) return;
       var amt = Number(x.amount || 0);
@@ -613,7 +619,7 @@
 
       /* عمال من بره اشتغلوا مع الطقم باليومية — بيتخصموا من إجمالي الطقم */
       (db.oneoffs || []).forEach(function (o) {
-        if (o.crewId !== cid || weekStartOf(o.date) !== weekStart) return;
+        if (o.crewId !== cid || workWeekOf(o.date) !== weekStart) return;
         var amt = Number(o.amount || 0);
         c.outsideWages = R(c.outsideWages + amt);
         c.outsideLines.push({ name: o.name, date: o.date, amount: amt });
@@ -734,7 +740,7 @@
     var factoryItemsTotal = factoryItems.reduce(function (sum, x) { return R(sum + Number(x.amount || 0)); }, 0);
 
     /* عمال اليوم الواحد */
-    var oneoffs = (db.oneoffs || []).filter(function (o) { return weekStartOf(o.date) === weekStart; });
+    var oneoffs = (db.oneoffs || []).filter(function (o) { return workWeekOf(o.date) === weekStart; });
     var oneoffsTotal = oneoffs.reduce(function (s, o) { return R(s + Number(o.amount || 0)); }, 0);
 
     /* يوميات الشهري (الغفير / مدير العمال): أي يوم اشتغلوه بيتحسب هنا لوحده —
@@ -776,7 +782,7 @@
 
     return {
       weekStart: weekStart,
-      weekEnd: days[5],
+      weekEnd: addDays(weekStart, 5),
       days: days,
       rows: rows,
       list: list,
@@ -797,7 +803,7 @@
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
-    weekSummary: weekSummary, weekDays: weekDays, dayHasData: dayHasData, servesOf: servesOf,
+    weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
