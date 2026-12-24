@@ -490,3 +490,14 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .monname{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:15px;background:#fff}
 .monamt{width:104px;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-family:inherit;font-size:15px;font-weight:800;background:#fff}
 .monhint{margin:0 0 10px;font-size:12px}
+
+/* سجل الدفع الأسبوعي */
+.payrow{display:flex;align-items:center;gap:8px;width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;font-family:inherit;font-size:14px;text-align:right}
+.payrow .pnm{font-weight:800;color:var(--ink);min-width:78px}
+.payrow .pmg{color:var(--ink-soft);font-size:12px;flex:1;min-width:0}
+.paydiff{font-size:12px;font-weight:800;white-space:nowrap;border-radius:8px;padding:3px 8px}
+.paydiff.none{background:#f2eff7;color:var(--ink-soft)}
+.paydiff.ok{background:var(--green-soft);color:var(--green)}
+.paydiff.under{background:#fff4e0;color:var(--amber)}
+.paydiff.over{background:#fdecea;color:var(--red)}
+.stline.okline b{color:var(--green)}
