@@ -55,14 +55,14 @@ main{padding:14px 12px 0;max-width:640px;margin:0 auto}
 .weektitle{flex:1;text-align:center;font-size:14px;color:var(--ink-soft)}
 .weektitle b{display:block;font-size:15px;color:var(--ink)}
 
-.daystrip{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:none}
+.daystrip{display:flex;flex-wrap:wrap;gap:5px;padding-bottom:6px;margin-bottom:12px}
 .daystrip::-webkit-scrollbar{display:none}
 .daychip{
-  flex:1 0 auto;min-width:58px;padding:8px 6px;border-radius:12px;background:#fff;
+  flex:1 1 0;min-width:44px;padding:7px 4px;border-radius:12px;background:#fff;
   border:1.5px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;
 }
-.daychip .dn{font-size:11px;color:var(--ink-soft)}
-.daychip .dd{font-size:17px;font-weight:800}
+.daychip .dn{font-size:10px;color:var(--ink-soft);white-space:nowrap}
+.daychip .dd{font-size:16px;font-weight:800}
 .daychip.on{background:var(--green);border-color:var(--green);color:#fff}
 .daychip.on .dn{color:#e6d9f5}
 
