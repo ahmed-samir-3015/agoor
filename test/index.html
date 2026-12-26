@@ -20,7 +20,7 @@
       <div class="brand">أجور المصنع</div>
       <div class="brandsub" id="brandsub"></div>
     </div>
-    <div class="demoflag" id="demoflag">نسخة للتجربة — فاضية</div>
+    <div class="demoflag" id="demoflag">نسخة للتجربة</div>
   </header>
 
   <main id="main"></main>
@@ -48,6 +48,11 @@
 <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
 <div id="printRoot" class="print-only"></div>
 
+<script src="seed.js"></script>
+<script>
+  /* لقطة من بيانات factories/main — بتتحط محلياً مرة واحدة بس، وبعد كده شغله هو اللي يتحفظ */
+  try { if (!localStorage.getItem('agoor_test_v2')) localStorage.setItem('agoor_test_v2', JSON.stringify(window.AGOOR_SEED)); } catch (e) {}
+</script>
 <script src="firebase-config.js"></script>
 <script src="cloud.js"></script>
 <script src="../calc.js"></script>
