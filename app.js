@@ -421,6 +421,19 @@
       else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
     });
     trips.forEach(function (tr) { todayTotal += Number(tr.amount || 0); });
+    /* أمتار الأطقم + عمال اليوم الواحد + يوميات الشهري: جزء من رقم اليوم زي ما بيظهروا في السجل */
+    (DB.settings.crews || []).forEach(function (c0) {
+      var cm0 = (d.crewMetres || {})[c0.id] || {};
+      var pr0 = (c0.products && c0.products.length) ? c0.products : [{ id: 'p1', rate: Number(c0.rate || 0) }];
+      pr0.forEach(function (pr) {
+        var m0 = Number(cm0[pr.id]) || 0;
+        var rt0 = ((rates.crews || {})[c0.id] || {})[pr.id];
+        if (rt0 === undefined) rt0 = Number(pr.rate || 0);
+        todayTotal += m0 * Number(rt0);
+      });
+    });
+    DB.oneoffs.filter(function (o) { return o.date === S.date; }).forEach(function (o) { todayTotal += Number(o.amount || 0); });
+    Object.keys(d.monDays || {}).forEach(function (mw) { todayTotal += Number((d.monDays[mw] || {}).amount || 0); });
 
     var nLines = tw.length + ids.length;
     var dayAdv = (DB.advances || []).filter(function (a) { return a.date === S.date; });

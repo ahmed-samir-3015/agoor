@@ -1,4 +1,4 @@
-const CACHE = 'agoor-v49';
+const CACHE = 'agoor-v50';
 const ASSETS = [
   './',
   './index.html',
