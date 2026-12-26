@@ -3,9 +3,9 @@
   'use strict';
 
   var C = window.Calc;
-  var DEMO = true;
-  var KEY = DEMO ? 'agoor_test_v2' : 'agoor_v2';
-  var OLDKEY = DEMO ? 'agoor_test_v1' : 'agoor_v1';
+  var DEMO = false;   /* نفس البرنامج بالكامل، بس بمفتاح تخزين منفصل ومستند سحابة منفصل */
+  var KEY = 'agoor_test_v2';
+  var OLDKEY = 'agoor_test_v1';
 
   var TILE_ROLES = [
     { id: 'bresta', name: 'بريستا' },
@@ -363,7 +363,7 @@
   var main = document.getElementById('main');
 
   function render() {
-    document.getElementById('app').classList.toggle('is-demo', DEMO);
+    document.getElementById('app').classList.add('is-demo');
     var bs = document.getElementById('brandsub');
     if (bs) bs.textContent = DB.settings.factoryName || '';
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
