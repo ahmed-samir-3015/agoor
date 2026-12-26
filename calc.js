@@ -408,7 +408,8 @@
           var isHelper = helpers.indexOf(wid) !== -1;
           /* لما اتنين أو أكتر يتقاسموا نفس الأمتار، كل واحد بيتحسب بمرحلته هو (جلي/تنعيم).
              لو على السطر واحد بس، مرحلة السطر هي اللي بتحكم زي الأول. */
-          var ownStage = null;   /* TODO: سعر مرحلة كل واحد على سطر مشترك — مؤجل لحد ما مسار الطباعة يتظبط */
+          /* مرحلة كل واحد على السطر (جلي/تنعيم) لو متسجلة لليوم ده، وإلا مرحلة السطر */
+          var ownStage = (rec.stages && rec.stages[wid]) ? rec.stages[wid] : null;
           var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
           role = payRole(role);          /* المقشطة: المرحلة هي اللي بتحدد السعر */
           var rate = rateFor(w, rates, role, weekStart);

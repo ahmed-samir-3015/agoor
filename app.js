@@ -669,7 +669,7 @@
       var w = workerById(id);
       var isHelper = helpers.indexOf(id) !== -1;
       var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
-      var ownStage = null;
+      var ownStage = (rec.stages && rec.stages[id]) ? rec.stages[id] : null;
       var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
       var amt = C.R(mm * C.rateFor(w, rates, role, ws));
       total += amt;
@@ -845,7 +845,8 @@
     var partners = (useDraft ? (st.partners || []) : (rec ? (rec.workers || []).slice(1) : [])) || [];
     var split = (useDraft ? st.split : (rec && rec.split)) || 'half';
     partners = partners.filter(function (id) { return id !== wid && workerById(id); });
-    S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split,
+    var stages0 = useDraft ? (st.stages || {}) : ((rec && rec.stages) || {});
+    S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split, stages: stages0,
              roleTouched: useDraft ? !!st.roleTouched : !!rec };
     var rates = C.defaultRates(DB, weekOfDate());
     var others = list.filter(function (x) { return x.id !== wid; });
@@ -874,6 +875,14 @@
       '<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل إضافية ▾') + '</button>' +
       '<div class="edetails' + (more ? '' : ' hidden') + '">' +
       '<p class="note">أي فرد أرضية بيخدم الصانع اللي في السطر بيتحسب معاه بأمتار السطر، وبيتضاف لوحده.</p>' +
+      (partners.length ? '<div class="fl"><span class="lbl">مرحلة كل واحد (جلي/تنعيم)</span><div class="chips">' +
+        [wid].concat(partners).map(function (pid) {
+          var pw = workerById(pid); if (!pw) return '';
+          var cur2 = (S.tw.stages && S.tw.stages[pid]) || role;
+          return '<span class="stgwrp"><span class="stgname">' + esc(pw.name) + '</span>' +
+            '<button class="chip' + (cur2 === 'gali' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="gali">جلي</button>' +
+            '<button class="chip' + (cur2 === 'taneem' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="taneem">تنعيم</button></span>';
+        }).join('') + '</div></div>' : '') +
       (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
         '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
         '<button class="chip' + (split === 'full' ? ' on' : '') + '" data-act="tw-split" data-v="full">كل واحد ياخد الأمتار كاملة</button>' +
@@ -913,9 +922,9 @@
     }
     if (st.recId) {
       var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
-      if (rec) { rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; }
+      if (rec) { rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; rec.stages = st.stages || {}; }
     } else {
-      d.tileWork.push({ id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: st.split });
+      d.tileWork.push({ id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: st.split, stages: st.stages || {} });
     }
     save(); S.tw = null; closeModal(); render();
   }
@@ -2271,12 +2280,27 @@
   function openAdvanceForm(nextWeek) {
     var list = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
     if (!list.length) { alert('ضيف العمال الأول.'); return; }
+    /* اللي اتسجل في الفتحة دي — بيتعرض تحت عشان يتأكد قبل ما يقفل */
+    S.advSession = (S.advSession || []).filter(function (id) {
+      return (DB.advances || []).some(function (a) { return a.id === id; });
+    });
+    var saved = S.advSession.map(function (id) {
+      return (DB.advances || []).filter(function (a) { return a.id === id; })[0];
+    }).filter(Boolean);
+    var savedSum = saved.reduce(function (x, a) { return x + Number(a.amount || 0); }, 0);
     var html = '<div class="sheet"><h2>مصاريف عامل</h2>' +
       '<label class="fl">العامل<select id="a-worker">' + optgroups(list, null, true) + '</select></label>' +
       '<label class="fl">المبلغ<input id="a-amount" type="number" inputmode="decimal" placeholder="200"></label>' +
       '<div class="quick">' + [100, 200, 300, 500, 600].map(function (v) { return '<button class="chip" data-act="quick" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
       '<label class="fl check"><input type="checkbox" id="a-nextweek"' + (nextWeek ? ' checked' : '') + '> تخصم من الأسبوع الجاي (مصاريف يوم التحصيل)</label>' +
-      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-advance">حفظ</button></div></div>';
+      (saved.length ? '<div class="savedlist"><div class="savedhead">اتسجل في الفتحة دي <b>' + money(savedSum) + '</b></div>' +
+        saved.map(function (a) {
+          var w = workerById(a.workerId);
+          return '<div class="savedrow"><span class="en">' + esc(w ? w.name : '—') + '</span><b>' + money(a.amount) + '</b>' +
+            '<button class="del" data-act="del-advance" data-id="' + a.id + '">حذف</button></div>';
+        }).join('') + '</div>' : '') +
+      '<div class="sheet-actions"><button class="btn primary" data-act="save-advance">حفظ وسجّل كمان</button>' +
+      '<button class="btn" data-act="close">تم</button></div></div>';
     openModal(html);
     setTimeout(function () { var el = document.getElementById('a-amount'); if (el) el.focus(); }, 60);
   }
@@ -2586,6 +2610,12 @@
         openTileSheet(S.tw.recId, S.tw.workerId); break;
       }
       case 'tw-split': { readTileForm(); S.tw.split = t.dataset.v === 'full' ? 'full' : 'half'; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-stage': {
+        readTileForm();
+        S.tw.stages = S.tw.stages || {};
+        S.tw.stages[t.dataset.w] = t.dataset.v;
+        openTileSheet(S.tw.recId, S.tw.workerId); break;
+      }
       case 'save-tilework': saveTileWork(); break;
       case 'entry-role': readEntryNum(); S.entry.role = t.dataset.v; openEntry(S.entry.workerId); break;
       case 'entry-crew': readEntryNum(); S.entry.crewId = t.dataset.v; openEntry(S.entry.workerId); break;
@@ -2674,9 +2704,16 @@
         var rec = { id: uid('a'), workerId: wid, date: S.date, amount: amt, sec: (aw0 && aw0.defPlace) || 'tile' };
         if (nw && nw.checked) rec.week = C.addDays(C.weekStartOf(S.date), 7);
         DB.advances.push(rec);
-        save(); closeModal(); render(); break;
+        S.advSession = (S.advSession || []).concat([rec.id]);
+        save(); render(); openAdvanceForm(nw && nw.checked); break;
       }
-      case 'del-advance': DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; }); save(); render(); break;
+      case 'del-advance': {
+        DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; });
+        S.advSession = (S.advSession || []).filter(function (id) { return id !== t.dataset.id; });
+        save(); render();
+        if (!document.getElementById('modal').classList.contains('hidden')) openAdvanceForm(false);
+        break;
+      }
 
       case 'cloud-login': {
         var em = (document.getElementById('cl-email').value || '').trim();
