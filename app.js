@@ -628,7 +628,7 @@
       var men = tr.workerIds || [];
       html += '<div class="trip"><div class="triprow"><span class="tn">نقلة ' + (idx + 1) + '</span>' +
         '<input class="mini" type="number" inputmode="decimal" data-act="trip-amount" data-id="' + tr.id + '" value="' + num(tr.amount) + '" placeholder="' + fmt(rates.truck.trip) + '">' +
-        '<span class="amt">' + fmt(men.length ? Number(tr.amount || 0) / men.length : 0) + ' ج للفرد</span>' +
+        '<span class="amt">' + fmt(men.length ? Number(tr.amount || 0) / men.length : Number(tr.amount || 0)) + ' ج ' + (men.length ? 'للفرد' : (tr.driverId ? 'للسواق' : 'للنقلة')) + '</span>' +
         '<button class="del" data-act="del-trip" data-id="' + tr.id + '">حذف</button></div><div class="chips">';
       activeWorkers().slice().sort(function (a, b) {
         var at = (a.payType === 'trip' || men.indexOf(a.id) !== -1) ? 0 : 1;
