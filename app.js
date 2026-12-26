@@ -2705,7 +2705,7 @@
         if (nw && nw.checked) rec.week = C.addDays(C.weekStartOf(S.date), 7);
         DB.advances.push(rec);
         S.advSession = (S.advSession || []).concat([rec.id]);
-        save(); render(); openAdvanceForm(nw && nw.checked); break;
+        save(); render(); setTimeout(function () { openAdvanceForm(nw && nw.checked); }, 0); break;
       }
       case 'del-advance': {
         DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; });
