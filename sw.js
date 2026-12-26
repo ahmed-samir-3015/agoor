@@ -1,4 +1,4 @@
-const CACHE = 'agoor-v44';
+const CACHE = 'agoor-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      /* reload: بنجيب الملفات من الشبكة مش من كاش المتصفح، عشان التحديث ما يعلّقش على نسخة قديمة */
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
