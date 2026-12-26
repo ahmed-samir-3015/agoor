@@ -610,7 +610,7 @@
         '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
     }
     function attGroup(title) { return '<div class="attgrp">' + esc(title) + '</div>'; }
-    html += '<details class="fold"><summary><span class="ft">الحضور</span><span class="fv">' + (nP + ' حضر · ' + nA + ' غاب') + '</span></summary><div class="fbody">';
+    html += '<details class="fold attfold"' + (S.attOpen ? ' open' : '') + '><summary><span class="ft">الحضور</span><span class="fv">' + (nP + ' حضر · ' + nA + ' غاب') + '</span></summary><div class="fbody">';
     var tileW = actW.filter(function (x) { return (x.defPlace || 'tile') === 'tile'; });
     if (tileW.length) {
       html += attGroup('مصنع البلاط');
@@ -648,6 +648,8 @@
 
     html += '<div class="spacer"></div>';
     main.innerHTML = html;
+    var attD = main.querySelector('details.attfold');
+    if (attD) attD.addEventListener('toggle', function () { S.attOpen = attD.open; });
   }
 
   /* ---------- شغل البلاط في اليوم ---------- */
@@ -667,7 +669,8 @@
       var w = workerById(id);
       var isHelper = helpers.indexOf(id) !== -1;
       var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
-      var role = isHelper ? (w.defRole || 'ardiya') : (rec.role || w.defRole || 'gali');
+      var ownStage = null;
+      var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
       var amt = C.R(mm * C.rateFor(w, rates, role, ws));
       total += amt;
       return { name: w.name, helper: isHelper, metres: mm, amount: amt };
@@ -862,12 +865,12 @@
       '</div></div>' +
       bigNum('tw-metres', 'الأمتار', metres, 'م', 'سعر المتر: ' + fmt(rates.tile[role] || 0) + ' ج' + (servesTxt ? ' · ' + esc(w.name) + ' بياخد أمتار ' + esc(servesTxt) : '')) +
       '<button class="btn primary big-save" data-act="save-tilework">حفظ</button>' +
-      '<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل: اشتغل معاه حد على نفس الأمتار؟ ▾') + '</button>' +
-      '<div class="edetails' + (more ? '' : ' hidden') + '">' +
-      '<div class="fl"><span class="lbl">اشتغل معاه حد تاني على نفس الأمتار؟</span><div class="chips">' +
+      '<div class="fl"><span class="lbl">مين معاه على نفس الأمتار؟ (تقدر تختار أكتر من واحد)</span><div class="chips">' +
       others.map(function (x) {
         return '<button class="chip' + (partners.indexOf(x.id) !== -1 ? ' on' : '') + '" data-act="tw-partner" data-v="' + x.id + '">' + esc(x.name) + '</button>';
       }).join('') + '</div></div>' +
+      '<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل إضافية ▾') + '</button>' +
+      '<div class="edetails' + (more ? '' : ' hidden') + '">' +
       '<p class="note">أي فرد أرضية بيخدم الصانع اللي في السطر بيتحسب معاه بأمتار السطر، وبيتضاف لوحده.</p>' +
       (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
         '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
@@ -1014,6 +1017,21 @@
         html += '<p class="s1line">' + esc(w.name) + ' مسؤول الطقم — بياخد الباقي يوم الحساب.</p>';
       } else {
         html += '<p class="s1line">' + esc(w.name) + ' على شير الطقم — الباقي بيتقسم يوم الحساب، مفيش رقم تكتبه.</p>';
+      }
+      /* أمتار الطقم النهاردة — بتتسجل من هنا كمان، وبتتوزع على الطقم زي شاشة الأمتار */
+      var cmE = (dayData(S.date) || {}).crewMetres || {};
+      var crE = crewById(crewId) || (DB.settings.crews || [])[0];
+      if (crE) {
+        var cmCur = cmE[crE.id] || {};
+        var prodsE = (crE.products && crE.products.length) ? crE.products : [{ id: 'p1', name: 'إنترلوك', rate: Number(crE.rate || 0) }];
+        html += '<div class="fl"><span class="lbl">أمتار ' + esc(crE.name) + ' النهاردة</span></div>';
+        prodsE.forEach(function (pr) {
+          var rtE = ((rates.crews || {})[crE.id] || {})[pr.id];
+          if (rtE === undefined) rtE = Number(pr.rate || 0);
+          html += '<div class="crewrow"><label>' + esc(pr.name) + ' <small>' + fmt(rtE) + ' ج/م</small></label>' +
+            '<input type="number" inputmode="decimal" data-act="crew-metres" data-crew="' + crE.id + '" data-prod="' + pr.id + '" value="' + num(cmCur[pr.id]) + '" placeholder="0">' +
+            '<span class="amt">' + fmt((Number(cmCur[pr.id]) || 0) * Number(rtE)) + ' ج</span></div>';
+        });
       }
     } else if (place === 'monthly' || w.payType === 'monthly') {
       var mdNow = ((dayData(S.date) || {}).monDays || {})[w.id];
@@ -2333,17 +2351,25 @@
     }
 
     if (w.lines.tile.length) {
+      /* سطر واحد لكل عامل — لو اشتغل على أكتر من مرحلة، بيظهر الدورين وكل أمتاره بسعرها */
       var agg = {};
       w.lines.tile.forEach(function (l) {
-        var k = l.workerId + '|' + l.role;
-        if (!agg[k]) agg[k] = { name: l.name, role: l.role, metres: 0, amount: 0, rate: l.rate };
+        var k = l.workerId;
+        if (!agg[k]) agg[k] = { name: l.name, roles: [], metres: 0, amount: 0, rate: l.rate, byRole: {} };
+        if (agg[k].roles.indexOf(l.role) === -1) agg[k].roles.push(l.role);
         agg[k].metres = C.R(agg[k].metres + l.metres);
         agg[k].amount = C.R(agg[k].amount + l.amount);
         agg[k].rate = l.rate;
+        var br = agg[k].byRole[l.role] || (agg[k].byRole[l.role] = { metres: 0, rate: l.rate });
+        br.metres = C.R(br.metres + l.metres); br.rate = l.rate;
       });
       var b = Object.keys(agg).map(function (l) {
         var x = agg[l];
-        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + esc(ROLE_NAME[x.role] || '') + '</td><td>' + fmt(x.metres) + '</td><td>' + fmt(x.rate) + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
+        var roleTxt = x.roles.map(function (r) { return ROLE_NAME[r] || r; }).join(' + ');
+        var rateTxt = x.roles.length > 1
+          ? x.roles.map(function (r) { return fmt(x.byRole[r].rate); }).join(' / ')
+          : fmt(x.rate);
+        return '<tr><td class="pname">' + esc(x.name) + '</td><td>' + esc(roleTxt) + '</td><td>' + fmt(x.metres) + '</td><td>' + esc(rateTxt) + '</td><td class="pb">' + fmt(x.amount) + '</td></tr>';
       }).join('');
       h += table('مصنع البلاط', ['الاسم', 'الدور', 'الأمتار', 'سعر المتر', 'الإجمالي'], b,
         '<td>الإجمالي</td><td></td><td>' + fmt(w.totals.tile ? w.lines.tile.reduce(function (a, l) { return a + l.metres; }, 0) : 0) + '</td><td></td><td class="pb">' + fmt(w.totals.tile) + '</td>');
