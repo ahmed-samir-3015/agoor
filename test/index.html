@@ -77,7 +77,6 @@
   /* سيرفس وركر خاص بالمسار ده: مفيش كاش، وبيشيل أي كاش قديم */
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { scope: './' }).then(function (r) { try { r.update(); } catch (e) {} }).catch(function () {});
-    try { caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }); } catch (e) {}
   }
   document.getElementById('__reseed').addEventListener('click', function () {
     try {
