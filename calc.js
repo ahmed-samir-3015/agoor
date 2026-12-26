@@ -307,7 +307,7 @@
       });
       (d.trips || []).forEach(function (tr) {
         out.trips++;
-        out.tripAmount = R(out.tripAmount + Number(tr.amount || 0));
+        out.tripAmount = R(out.tripAmount + Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)));
       });
       /* يوميات عمال الأطقم بالأرقام الفعلية لكل يوم (داخل إجمالي الإنترلوك) */
       Object.keys(d.entries || {}).forEach(function (wid) {
@@ -461,7 +461,7 @@
         /* السواق لوحده ومفيش عامل نزّل معاه: هو اللي نزّل، فلوس التنزيل له */
         if (!ids.length && tr.driverId && rows[tr.driverId]) ids = [tr.driverId];
         if (!ids.length) return;
-        var tripShares = splitEven(Number(tr.amount || 0), ids.length);
+        var tripShares = splitEven(Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)), ids.length);
         ids.forEach(function (wid, ti) {
           var row = rows[wid];
           if (!row) return;

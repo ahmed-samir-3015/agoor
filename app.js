@@ -420,7 +420,7 @@
       if (e.place === 'interlock' && w.payType === 'daily') todayTotal += C.crewWage(DB, w, ws);
       else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
     });
-    trips.forEach(function (tr) { todayTotal += Number(tr.amount || 0); });
+    trips.forEach(function (tr) { todayTotal += Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)); });
     /* أمتار الأطقم + عمال اليوم الواحد + يوميات الشهري: جزء من رقم اليوم زي ما بيظهروا في السجل */
     (DB.settings.crews || []).forEach(function (c0) {
       var cm0 = (d.crewMetres || {})[c0.id] || {};
@@ -542,8 +542,8 @@
       var tagT = men0.length ? (men0.length === 1 ? 'نزّلها ' + ((workerById(men0[0]) || {}).name || '') : men0.length + ' نزّلوها') : (drv0 ? 'السواق نزّل' : 'من غير سواق');
       logRows.push({ place: 'truck', key: 'trips', title: 'نقلات العربية', html:
         '<div class="prow on">' +
-        '<button class="who" data-act="edit-trip" data-id="' + tr.id + '"><span class="nm">نقلة ' + (ti + 1) + '</span><span class="tag">' + esc(tagT) + '</span></button>' +
-        '<span class="amt">' + (Number(tr.amount || 0) ? fmt(tr.amount) + ' ج' : '') + '</span>' +
+        '<button class="who" data-act="edit-trip" data-id="' + tr.id + '"><span class="nm">' + (Number(tr.count || 1) > 1 ? (Number(tr.count) + ' نقلات') : ('نقلة ' + (ti + 1))) + '</span><span class="tag">' + esc(tagT) + '</span></button>' +
+        '<span class="amt">' + ((Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1))) ? fmt(Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1))) + ' ج' : '') + '</span>' +
         '<button class="del" data-act="del-trip" data-id="' + tr.id + '">حذف</button></div>' });
     });
     /* عمال اليوم الواحد */
@@ -810,7 +810,9 @@
     var rates = C.defaultRates(DB, weekOfDate());
     var drvList = activeWorkers().filter(function (x) { return x.defPlace === 'truck' && x.payType !== 'trip'; });
     var html = '<div class="sheet entry"><h2>نقلة العربية</h2>' +
-      '<label class="fl">المبلغ<input id="tp-amount" type="number" inputmode="decimal" data-act="trip-amount" data-id="' + tr.id + '" value="' + num(tr.amount) + '" placeholder="' + fmt(rates.truck.trip) + '"></label>' +
+      '<label class="fl">المبلغ (للنقلة الواحدة)<input id="tp-amount" type="number" inputmode="decimal" data-act="trip-amount" data-id="' + tr.id + '" value="' + num(tr.amount) + '" placeholder="' + fmt(rates.truck.trip) + '"></label>' +
+      '<label class="fl">عدد النقلات<input id="tp-count" type="number" inputmode="numeric" data-act="tp-count" data-id="' + tr.id + '" value="' + num(tr.count || 1) + '" placeholder="1"></label>' +
+      '<div class="s1line">إجمالي السطر: <b>' + fmt(Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1))) + ' ج</b></div>' +
       (drvList.length ? '<div class="fl"><span class="lbl">السواق</span><div class="chips">' +
         drvList.map(function (w) { return '<button class="chip' + (tr.driverId === w.id ? ' on' : '') + '" data-act="tp-driver" data-id="' + tr.id + '" data-w="' + w.id + '">' + esc(w.name) + '</button>'; }).join('') +
         '</div></div>' : '') +
@@ -3049,6 +3051,11 @@
     }
     else if (act === 'set') { DB.settings[t.dataset.k] = t.value; save(); }
     else if (act === 'extra-name') { DB.settings.extraNames[Number(t.dataset.i)] = t.value; save(); }
+    else if (act === 'tp-count') {
+      var dC = dayData(S.date, true);
+      dC.trips.forEach(function (tr) { if (tr.id === t.dataset.id) tr.count = Math.max(1, Number(t.value || 1)); });
+      save(); render();
+    }
     else if (act === 'trip-amount') {
       var d = dayData(S.date, true);
       d.trips.forEach(function (tr) { if (tr.id === t.dataset.id) tr.amount = Number(t.value || 0); });
