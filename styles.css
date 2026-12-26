@@ -501,3 +501,64 @@ body.preview .print-only{display:block !important;padding:14px;max-width:900px;m
 .paydiff.under{background:#fff4e0;color:var(--amber)}
 .paydiff.over{background:#fdecea;color:var(--red)}
 .stline.okline b{color:var(--green)}
+
+/* ===== تصميم جديد: اليوم والحساب — كروت أقل، أرقام أكبر، سكرول أقل ===== */
+.hero { background: linear-gradient(160deg, #4b2178, #341a52); color: #fff; border-radius: 20px;
+  padding: 18px 16px 14px; margin: 10px 0 12px; box-shadow: 0 6px 18px rgba(59,26,92,.22); }
+.hero .hlbl { text-align: center; font-size: 14px; color: #d9c9ee; font-weight: 600; }
+.hero .hnum { text-align: center; font-size: 40px; font-weight: 800; line-height: 1.15; margin: 4px 0 2px; letter-spacing: -0.5px; }
+.hero .hsub { text-align: center; font-size: 13.5px; color: #cdbce4; margin-bottom: 10px; }
+.hero .hbtns { display: flex; gap: 8px; margin-top: 10px; }
+.hero .hbtns .btn { flex: 1; }
+.hero .btn { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.28);
+  min-height: 52px; font-size: 16px; font-weight: 700; border-radius: 14px; }
+.hero .btn.primary { background: #f0a93b; color: #2c1442; border-color: #f0a93b; }
+.hero .pbar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.18); overflow: hidden; margin: 8px 0 8px; }
+.hero .pbar i { display: block; height: 100%; background: #6ee7a8; border-radius: 99px; }
+.hero .hrow { display: flex; justify-content: space-between; font-size: 14px; color: #d9c9ee; }
+.hero .hrow b { color: #fff; font-size: 16px; }
+
+.numgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+.numgrid .nbox { background: #fff; border: 1px solid #e6dcef; border-radius: 14px; padding: 10px 12px; }
+.numgrid .nbox span { display: block; font-size: 12px; color: #6b5f78; line-height: 1.35; min-height: 32px; }
+.numgrid .nbox b { font-size: 19px; color: #3b1a5c; }
+
+/* سطور مطوية */
+details.fold { background: #fff; border: 1px solid #e6dcef; border-radius: 16px; margin: 0 0 10px; overflow: hidden; }
+details.fold > summary { list-style: none; display: flex; align-items: center; gap: 10px;
+  padding: 15px 14px; min-height: 58px; cursor: pointer; font-size: 16px; font-weight: 700; color: #33203f; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary .ft { flex: 1; }
+details.fold > summary .fv { font-size: 14px; font-weight: 700; color: #4b2178; background: #f4eefb;
+  padding: 4px 10px; border-radius: 99px; }
+details.fold > summary .fchev { color: #9b8bab; font-size: 20px; transition: transform .15s; }
+details.fold[open] > summary .fchev { transform: rotate(-90deg); }
+details.fold[open] > summary { border-bottom: 1px solid #efe7f6; }
+details.fold .fbody { padding: 4px 12px 12px; }
+
+/* شبكة أسماء العمال للتسجيل السريع */
+.wgrid { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.wgrid::-webkit-scrollbar { display: none; }
+.wbtn { flex: 0 0 auto; min-width: 118px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 52px; padding: 8px 12px; border-radius: 14px; border: 1px solid #e2d7ee;
+  background: #faf7fe; font-family: inherit; font-size: 15px; font-weight: 700; color: #33203f; }
+.wbtn .wst { font-size: 12.5px; font-weight: 700; color: #8a7a9c; }
+.wbtn.done { background: #eaf7ee; border-color: #bfe4c9; }
+.wbtn.done .wst { color: #2f7d43; }
+.wbtn:active { transform: scale(.98); }
+.quickcard .cardhead { padding-bottom: 4px; }
+.hero .hquick { display: flex; gap: 8px; margin-top: 8px; }
+.hero .hquick button { flex: 1; min-height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.22);
+  background: transparent; color: #e6dbf5; font-family: inherit; font-size: 13.5px; font-weight: 600; }
+.hero .hquick button:active { background: rgba(255,255,255,.12); }
+
+details.fold.emptyfold > summary { min-height: 44px; padding: 9px 14px; font-size: 14.5px; color: #6b5f78; }
+details.fold.emptyfold > summary .fv { background: transparent; color: #9b8bab; font-weight: 600; padding: 0; }
+
+/* ---------- تجميع العمال تحت أقسامهم ---------- */
+.wgrid + .wgrid { margin-top: 8px; }
+.qgrp { flex: 0 0 auto; align-self: center; font-size: 12.5px; font-weight: 800; color: #6b5a86; padding: 0 2px; white-space: nowrap; }
+.wsub { display: flex; align-items: center; gap: 6px; margin: 10px 14px 4px; font-size: 12.5px; font-weight: 700; color: #6b5a86; }
+.wsub .cnt { background: #efe7f8; color: #4b2a72; border-radius: 8px; padding: 1px 7px; font-size: 11px; }
+tr.grprow td { background: #f6f1fb; color: #4b2a72; font-weight: 800; font-size: 12.5px; padding: 6px 10px; border-right: 4px solid #6b3fa0; }
+tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight: 700; color: #6b5a86; }
