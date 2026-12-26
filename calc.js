@@ -454,7 +454,9 @@
       });
 
       (d.trips || []).forEach(function (tr) {
-        var ids = tr.workerIds || [];
+        var ids = (tr.workerIds || []).slice();
+        /* السواق لوحده ومفيش عامل نزّل معاه: هو اللي نزّل، فلوس التنزيل له */
+        if (!ids.length && tr.driverId && rows[tr.driverId]) ids = [tr.driverId];
         if (!ids.length) return;
         var tripShares = splitEven(Number(tr.amount || 0), ids.length);
         ids.forEach(function (wid, ti) {
