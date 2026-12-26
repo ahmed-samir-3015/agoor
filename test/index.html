@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4b2178">
-<title>أجور المصنع — نسخة للتجربة (فاضية)</title>
+<title>أجور المصنع — نسخة للتجربة</title>
 <link rel="apple-touch-icon" href="../icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -50,8 +50,20 @@
 
 <script src="seed.js"></script>
 <script>
-  /* لقطة من بيانات factories/main — بتتحط محلياً مرة واحدة بس، وبعد كده شغله هو اللي يتحفظ */
-  try { if (!localStorage.getItem('agoor_test_v2')) localStorage.setItem('agoor_test_v2', JSON.stringify(window.AGOOR_SEED)); } catch (e) {}
+  /* لقطة من بيانات factories/main — مرة واحدة بس على الجهاز.
+     لو الجهاز كان فتح النسخة قبل كده وفاضية، بنستبدلها باللقطة.
+     بعد كده مفيش لقطة تاني أبداً (علامة agoor_test_seeded). */
+  (function () {
+    try {
+      if (localStorage.getItem('agoor_test_seeded') === '1') return;
+      if (!window.AGOOR_SEED || !window.AGOOR_SEED.workers || !window.AGOOR_SEED.workers.length) return;
+      var cur = null;
+      try { cur = JSON.parse(localStorage.getItem('agoor_test_v2') || 'null'); } catch (e) { cur = null; }
+      if (cur && cur.workers && cur.workers.length) { localStorage.setItem('agoor_test_seeded', '1'); return; }
+      localStorage.setItem('agoor_test_v2', JSON.stringify(window.AGOOR_SEED));
+      localStorage.setItem('agoor_test_seeded', '1');
+    } catch (e) {}
+  })();
 </script>
 <script src="firebase-config.js"></script>
 <script src="cloud.js"></script>
