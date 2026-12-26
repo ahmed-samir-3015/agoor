@@ -562,3 +562,24 @@ details.fold.emptyfold > summary .fv { background: transparent; color: #9b8bab; 
 .wsub .cnt { background: #efe7f8; color: #4b2a72; border-radius: 8px; padding: 1px 7px; font-size: 11px; }
 tr.grprow td { background: #f6f1fb; color: #4b2a72; font-weight: 800; font-size: 12.5px; padding: 6px 10px; border-right: 4px solid #6b3fa0; }
 tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight: 700; color: #6b5a86; }
+
+/* شاشة اليوم: أزرار التسجيل + مصاريف النهاردة */
+.recbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+.recbtns .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 8px;font-size:15px;line-height:1.3}
+.recbtns .btn b{font-weight:700}
+.recbtns .rb{font-size:11.5px;font-weight:400;opacity:.62}
+.expcard .explist{margin:2px 0 8px}
+.exprow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid rgba(0,0,0,.07)}
+.exprow:last-child{border-bottom:0}
+.exprow .en{flex:1;font-size:14px}
+.exprow .ea{font-variant-numeric:tabular-nums;font-size:14px}
+
+.bigcard{margin-bottom:10px}
+.minrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.minrow button{padding:11px 4px;font-size:13.5px;border-radius:14px;border:1px solid rgba(75,33,120,.18);
+  background:#fff;color:#4b2178;font-weight:600;font-family:inherit}
+.minrow button:active{background:#f2ecfa}
+
+.stline.advline b{color:#b23a3a}
+.stline.daynet{margin-top:4px;padding-top:6px;border-top:1px dashed rgba(0,0,0,.14)}
+.stline.daynet span,.stline.daynet b{font-weight:700}
