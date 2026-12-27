@@ -609,3 +609,11 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 /* صفوف مرحلة كل واحد */
 .stgwrp{display:inline-flex;align-items:center;gap:4px;background:#f6f4fb;border-radius:999px;padding:3px 8px;margin:0 0 6px}
 .stgname{font-size:12.5px;color:#4b2177;font-weight:600}
+
+/* الحضور في كشف الأسبوع */
+.attcell{white-space:nowrap;font-size:12px;color:#4a3a5e}
+.attcell small{color:#b3261e;font-size:11px}
+.attno{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff8e8;border:1px solid #efdcae;font-size:12.5px;color:#6b5312}
+.attno b{color:#4a3a08}
+.pattno{margin:6px 0 2px;padding:4px 6px;border:1px solid #d9c79a;border-radius:4px;font-size:10px;color:#4a3a08}
+@media print{ .pattno{border-color:#c9b78a} }
