@@ -458,7 +458,7 @@
       '</div>' +
       '<div class="hquick">' +
       '<button data-act="add-trip">＋ نقلة</button>' +
-      '<button data-act="add-daily">＋ عامل باليومية</button>' +
+      '<button data-act="add-daily">＋ يومية حر</button>' +
       '</div></section>';
 
     /* ٢) العمال النهاردة — الحضور بداية التسجيل: حضر ← اشتغل فين ← سجّل */
@@ -2571,6 +2571,27 @@
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button><button class="btn primary" data-act="save-fitem">حفظ</button></div></div>');
   }
 
+  /* يومية حر: واحد مش تابع لأي قسم ولا طقم — مسجل أو اسم من بره */
+  function openFreeDayForm() {
+    var cands = activeWorkers().filter(function (x) {
+      if ((x.defPlace || 'tile') !== 'interlock') return false;
+      return !(DB.settings.crews || []).some(function (c) { return c.id === x.crewId; });
+    });
+    var defAmt = Number(DB.settings.freeDayRate || 0) || 300;
+    S.freeW = null;
+    openModal('<div class="sheet"><h2>يومية حر</h2>' +
+      '<p class="note">للحالة الوحيدة اللي مش مغطاة: واحد مش تابع لأي قسم ولا طقم — زي عامل نضافة أو واحد نزل بودرة لوحده. اللي في قسم بيتسجل من سطره فوق.</p>' +
+      (cands.length ? '<div class="fl"><span class="lbl">عمال مش تابعين لطقم</span><div class="chips">' +
+        cands.map(function (x) {
+          return '<button class="chip" data-act="fd-pick" data-w="' + x.id + '" data-v="' + C.crewWage(DB, x, weekOfDate()) + '">' + esc(x.name) + '</button>';
+        }).join('') + '</div></div>' : '') +
+      '<label class="fl">أو اكتب اسم من بره<input id="fd-name" placeholder="اسم اللي اشتغل"></label>' +
+      '<label class="fl">المبلغ<input id="fd-amount" type="number" inputmode="decimal" value="' + defAmt + '"></label>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-freeday">سجّل</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('fd-name'); if (el) el.focus(); }, 60);
+  }
+
   function openOneoffForm() {
     openModal('<div class="sheet"><h2>عامل يوم واحد</h2>' +
       '<label class="fl">الاسم<input id="o-name" placeholder="اسمه"></label>' +
@@ -2807,12 +2828,35 @@
         break;
       }
       case 'add-entry': S.entry = null; openEntry(null); break;
-      case 'add-daily': {
-        openModal('<div class="sheet"><h2>＋ عامل باليومية</h2>' +
-          '<button class="btn primary big" data-act="add-entry">عامل مسجل — سجّل يوميته</button>' +
-          '<button class="btn big" data-act="add-oneoff">عامل يوم واحد — اسم ومبلغ</button>' +
-          '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
+      case 'add-daily': { openFreeDayForm(); break; }
+      case 'fd-pick': {
+        S.freeW = t.dataset.w;
+        var fw = workerById(S.freeW);
+        Array.prototype.forEach.call(document.querySelectorAll('[data-act="fd-pick"]'), function (b) {
+          b.classList.toggle('on', b === t);
+        });
+        var nmEl2 = document.getElementById('fd-name');
+        var amEl2 = document.getElementById('fd-amount');
+        if (nmEl2) nmEl2.value = fw ? fw.name : '';
+        if (amEl2) amEl2.value = Number(t.dataset.v || 0) || '';
         break;
+      }
+      case 'save-freeday': {
+        var amtFD = Number((document.getElementById('fd-amount') || {}).value || 0);
+        var nmFD = ((document.getElementById('fd-name') || {}).value || '').trim();
+        if (!amtFD || amtFD <= 0) { alert('اكتب المبلغ'); return; }
+        if (S.freeW && workerById(S.freeW)) {
+          var dFD = dayData(S.date, true);
+          dFD.attendance = dFD.attendance || {};
+          dFD.attendance[S.freeW] = 'present';
+          dFD.entries = dFD.entries || {};
+          dFD.entries[S.freeW] = { place: 'daily', rate: amtFD };
+          S.freeW = null;
+          save(); closeModal(); render(); return;
+        }
+        if (!nmFD) { alert('اختار عامل من القايمة أو اكتب اسمه'); return; }
+        DB.oneoffs.push({ id: uid('o'), name: nmFD, date: S.date, amount: amtFD, crewId: null });
+        save(); closeModal(); render(); return;
       }
       case 'quick-w': {
         var qw = workerById(t.dataset.w);
