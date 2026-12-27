@@ -386,6 +386,7 @@
     var d = DB.days[S.date] || { tileWork: [], entries: {}, crewMetres: {}, trips: [] };
     var rates = C.defaultRates(DB, ws);
     var html = weekNav('أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
+    if (S.flash) { html += '<div class="flash">' + esc(S.flash) + '</div>'; S.flash = null; }
 
     html += '<div class="daystrip">';
     days.forEach(function (dt) {
@@ -3279,7 +3280,19 @@
           if (x.payType === 'daily') dsv.entries[x.id].rate = C.crewWage(DB, x, weekOfDate());
           nsv++;
         });
-        if (!nsv) { alert('مفيش حد حاضر جديد في الطقم ده. علّم «حضر» الأول.'); break; }
+        var presentN = crewMenToday(csv).filter(function (x) {
+          return (dsv.attendance || {})[x.id] === 'present';
+        }).length;
+        var khN = crewMenToday(csv).filter(function (x) {
+          var e3 = dsv.entries[x.id];
+          return e3 && e3.takhlee;
+        }).length;
+        var m2 = 0;
+        ((dsv.crewMetres || {})[csv] || {});
+        Object.keys((dsv.crewMetres || {})[csv] || {}).forEach(function (k3) { m2 += Number(((dsv.crewMetres || {})[csv] || {})[k3] || 0); });
+        if (!presentN) { alert('مفيش حد حاضر في الطقم ده — علّم «حضر» الأول.'); break; }
+        var sumTxt = presentN + ' حاضر' + (khN ? ' · تخليع ' + khN : '') + (m2 ? ' · ' + fmt(m2) + ' م' : '');
+        S.flash = nsv ? ('اتسجل الطقم ✓ ' + sumTxt) : ('اليوم متسجل خلاص ✓ ' + sumTxt + ' — مفيش تغيير جديد');
         save(); render(); break;
       }
       case 'crew-khalaa': {
