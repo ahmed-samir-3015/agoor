@@ -587,13 +587,16 @@
                           : '<span class="cdtag">مفيش شغل مسجّل</span>')) +
             '<button class="chip cm" data-act="edit-crewmetres" data-crew="' + c.id + '">＋ أمتار الطقم</button>' +
             '<button class="chip" data-act="crew-khalaa" data-c="' + c.id + '">يوم تخليع بس</button>' +
-            '<button class="chip" data-act="crew-outside" data-c="' + c.id + '">＋ عامل من بره</button>' +
+            '<button class="chip" data-act="crew-add-loose" data-c="' + c.id + '">＋ ضيف من غير طقم</button>' +
+          '</div>' +
+          '<button class="btn primary wide crew-save" data-act="crew-save" data-c="' + c.id + '">سجّل الطقم</button>' +
+          '<div class="crewfoot">' +
+            '<button class="linkbtn" data-act="crew-outside" data-c="' + c.id + '">＋ عامل من بره (مرة واحدة)</button>' +
             outsC.map(function (o) {
               return '<span class="outchip">' + esc(o.name) + ' ' + fmt(o.amount) + ' ج' +
                 '<button class="del" data-act="del-outside" data-id="' + o.id + '">حذف</button></span>';
             }).join('') +
-          '</div>' +
-          '<button class="btn primary wide crew-save" data-act="crew-save" data-c="' + c.id + '">سجّل الطقم</button>';
+          '</div>';
       });
       var looseA = interWA.filter(function (x) {
         return !(DB.settings.crews || []).some(function (c) { return c.id === x.crewId; });
@@ -2970,6 +2973,61 @@
         }
         S.entry = { workerId: oW, place: oP };
         openEntry(oW); break;
+      }
+      case 'crew-add-loose': {
+        var clc = t.dataset.c;
+        var cands = activeWorkers().filter(function (x) {
+          if (x.payType === 'monthly' || x.defPlace === 'monthly') return false;
+          if ((x.defPlace || 'tile') !== 'interlock') return false;
+          return !(DB.settings.crews || []).some(function (c3) { return c3.id === x.crewId; });
+        });
+        if (!cands.length) { alert('مفيش عمال من غير طقم. ضيفهم من شاشة العمال.'); break; }
+        openModal('<div class="sheet"><h2>ضيف من غير طقم</h2>' +
+          '<p class="note">دول عمال مسجلين ومش متحدد لهم طقم. اللي تدوس عليه بيتضاف للطقم ده، ويوميته بتتخصم من إجمالي الطقم.</p>' +
+          '<div class="looselist">' + cands.map(function (x) {
+            var wg = (x.payType === 'daily') ? C.crewWage(DB, x, weekOfDate()) : 0;
+            return '<button class="pick" data-act="crew-add-loose-do" data-c="' + clc + '" data-w="' + x.id + '">' +
+              '<span class="pn">' + esc(x.name) + '</span><span class="pa">' + (wg ? fmt(wg) + ' ج يومية' : 'على شير') + '</span></button>';
+          }).join('') + '</div>' +
+          '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
+        break;
+      }
+      case 'crew-add-loose-do': {
+        var cl2 = t.dataset.c, lw2 = t.dataset.w;
+        var lww = workerById(lw2);
+        if (!lww) break;
+        S.addLoose = { crewId: cl2, workerId: lw2 };
+        var wg2 = C.crewWage(DB, lww, weekOfDate());
+        openModal('<div class="sheet"><h2>ضيف ' + esc(lww.name) + '</h2>' +
+          '<p class="note">هيتضاف لـ' + esc((crewById(cl2) || {}).name || 'الطقم') + ' النهاردة، ويوميته تتخصم من إجمالي الطقم.</p>' +
+          (lww.payType === 'daily'
+            ? bigNum('al-amount', 'يوميته النهاردة', wg2, 'ج', 'ده سعره من إعداداته — غيّره لو النهاردة مختلف، والتغيير لليوم ده بس.')
+            : '<p class="s1line">' + esc(lww.name) + ' بيتقاضى من المسؤول — مفيش يومية تتكتب.</p>') +
+          '<button class="btn primary big-save" data-act="crew-add-loose-save">ضيف للطقم</button>' +
+          '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
+        break;
+      }
+      case 'crew-add-loose-save': {
+        var al = S.addLoose;
+        if (!al) break;
+        var lww2 = workerById(al.workerId);
+        if (!lww2) break;
+        lww2.crewId = al.crewId;
+        var dl2 = dayData(S.date, true);
+        dl2.attendance = dl2.attendance || {};
+        dl2.attendance[al.workerId] = 'present';
+        dl2.entries = dl2.entries || {};
+        var le2 = dl2.entries[al.workerId] || {};
+        le2.place = 'interlock';
+        le2.crewId = al.crewId;
+        if (lww2.payType === 'daily') {
+          var alEl = document.getElementById('al-amount');
+          var alV = alEl ? Number(alEl.value || 0) : C.crewWage(DB, lww2, weekOfDate());
+          le2.rate = (isFinite(alV) && alV > 0) ? alV : C.crewWage(DB, lww2, weekOfDate());
+        }
+        dl2.entries[al.workerId] = le2;
+        S.addLoose = null;
+        save(); closeModal(); render(); break;
       }
       case 'crew-save': {
         /* سجل واحد للطقم: كل اللي حضر يتسجل على الطقم بالشير/اليومية اللي في بياناته */
