@@ -524,7 +524,8 @@
         /* عضو طقم متسجل: من غير تكرار اسم الطقم — بس اليومية لو مش على الشير */
         var tagS = '';
         if (eNow && eNow.takhlee) {
-          h += '<div class="arec"><button class="arectxt tagbtn" data-act="edit-takhlee" data-w="' + x.id + '">تخليع ' + fmt(Number(eNow.rate || 0)) + ' ج · تعديل</button></div>';
+          h += '<div class="arec"><span class="arectxt">تخليع ' + fmt(Number(eNow.rate || 0)) + ' ج</span>' +
+            '<button class="chip edit" data-act="edit-takhlee" data-w="' + x.id + '">تعديل</button></div>';
           return h + '</div>';
         }
         else if (x.payType === 'daily') tagS = 'يومية ' + fmt(Number(eNow && eNow.rate) || C.crewWage(DB, x, ws)) + ' ج';
