@@ -559,10 +559,25 @@
       (DB.settings.crews || []).forEach(function (c) {
         var mem = interWA.filter(function (x) { return x.crewId === c.id; });
         var cst = cAtt[c.id] || '';
+        var cmC = (d.crewMetres || {})[c.id] || {};
+        var prodC = Object.keys(cmC).some(function (k) { return Number(cmC[k]) > 0; });
+        var khC = interWA.filter(function (x) { var e0 = (d.entries || {})[x.id]; return e0 && e0.takhlee; }).length;
+        var outsC = (DB.oneoffs || []).filter(function (o) { return o.date === S.date && o.crewId === c.id; });
         html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span>' +
           '<button class="chip att' + (cst === 'present' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="present">جه</button>' +
-          '<button class="chip att' + (cst === 'absent' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="absent">مجاش</button>' +
-          '<button class="chip cm" data-act="edit-crewmetres" data-crew="' + c.id + '">＋ أمتار الطقم</button></div>';
+          '<button class="chip att' + (cst === 'absent' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="absent">مجاش</button></div>' +
+          '<div class="crewday">' +
+            (prodC ? '<span class="cdtag ok">تصنيع النهاردة</span>'
+                   : (khC ? '<span class="cdtag kh">تخليع بس · ' + khC + '</span>'
+                          : '<span class="cdtag">مفيش شغل مسجّل</span>')) +
+            '<button class="chip cm" data-act="edit-crewmetres" data-crew="' + c.id + '">＋ أمتار الطقم</button>' +
+            '<button class="chip" data-act="crew-khalaa" data-c="' + c.id + '">يوم تخليع بس</button>' +
+            '<button class="chip" data-act="crew-outside" data-c="' + c.id + '">＋ عامل من بره</button>' +
+            outsC.map(function (o) {
+              return '<span class="outchip">' + esc(o.name) + ' ' + fmt(o.amount) + ' ج' +
+                '<button class="del" data-act="del-outside" data-id="' + o.id + '">حذف</button></span>';
+            }).join('') +
+          '</div>';
         mem.forEach(function (x) { html += attRow2(x); });
       });
       var looseA = interWA.filter(function (x) {
@@ -2411,6 +2426,20 @@
     setTimeout(function () { var el = document.getElementById('a-amount'); if (el) el.focus(); }, 60);
   }
 
+  /* عامل من بره الطقم — بيتخصم من الطقم (زي عبده منور) */
+  function openOutsideForm() {
+    var crewId = S.outCrew || '';
+    var crew = crewById(crewId);
+    var def = Number(DB.settings.takhleeRate || 300);
+    openModal('<div class="sheet"><h2>عامل من بره</h2>' +
+      '<p class="note">' + (crew ? esc(crew.name) : 'الطقم') + ' — المبلغ بيتخصم من حساب الطقم.</p>' +
+      '<label class="fl">الاسم<input id="o-name" placeholder="اسم العامل"></label>' +
+      '<label class="fl">المبلغ<input id="o-amount" type="number" inputmode="decimal" value="' + def + '"></label>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-outside">حفظ</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('o-name'); if (el) el.focus(); }, 60);
+  }
+
   function openExtraForm(target, id) {
     var t = target || 'worker';
     var html = '<div class="sheet"><h2>بند إضافي</h2>' +
@@ -2856,6 +2885,37 @@
         }
         S.entry = { workerId: oW, place: oP };
         openEntry(oW); break;
+      }
+      case 'crew-khalaa': {
+        var ck = t.dataset.c;
+        var dk = dayData(S.date, true);
+        var rateK = Number(DB.settings.takhleeRate || 300);
+        var nK = 0;
+        activeWorkers().forEach(function (x) {
+          if (x.crewId !== ck) return;
+          if ((dk.attendance || {})[x.id] !== 'present') return;
+          dk.entries = dk.entries || {};
+          dk.entries[x.id] = { place: 'interlock', crewId: ck, takhlee: true, rate: rateK };
+          nK++;
+        });
+        if (!nK) { alert('علّم الأول مين جه من الطقم.'); return; }
+        save(); render(); break;
+      }
+      case 'crew-outside': {
+        S.outCrew = t.dataset.c;
+        openOutsideForm();
+        break;
+      }
+      case 'save-outside': {
+        var nmO = (document.getElementById('o-name').value || '').trim();
+        var amO = Number(document.getElementById('o-amount').value || 0);
+        if (!nmO || !amO) { alert('اكتب الاسم والمبلغ'); return; }
+        DB.oneoffs.push({ id: uid('o'), name: nmO, amount: amO, date: S.date, crewId: S.outCrew || null });
+        save(); closeModal(); render(); break;
+      }
+      case 'del-outside': {
+        DB.oneoffs = DB.oneoffs.filter(function (o) { return o.id !== t.dataset.id; });
+        save(); render(); break;
       }
       case 'add-advance': openAdvanceForm(false); break;
       case 'quick': { var q = document.getElementById('a-amount'); if (q) q.value = t.dataset.v; break; }
