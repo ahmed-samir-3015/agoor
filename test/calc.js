@@ -131,6 +131,21 @@
     return rateAt(db, 'wage.' + w.id, weekStart, own);
   }
 
+  /* يومية حر: مبلغ بيتكتب لكل يوم لوحده — من غير أمتار ومن غير تقسيمة طقم.
+     الافتراضي: سعر العامل نفسه لو له سعر، وإلا «يومية حر الافتراضية» من الإعدادات */
+  function freeDayRateOf(db, w, weekStart) {
+    var s = (db && db.settings) || {};
+    var fallback = Number(s.freeDayRate || 0);
+    if (!isFinite(fallback) || fallback <= 0) fallback = 300;
+    if (!w) return R(fallback);
+    var own = 0;
+    if ((w.defPlace || '') === 'truck') own = rateFor(w, defaultRates(db, weekStart), 'driver', weekStart);
+    else if ((w.payType || '') === 'daily') own = crewWage(db, w, weekStart);
+    else own = Number(w.rate || 0);
+    if (!isFinite(own) || own <= 0) own = 0;
+    return R(own > 0 ? own : fallback);
+  }
+
   /* أرضية ممكن يخدم أكتر من صانع: servesIds مصفوفة، وبنقرأ servesId القديمة كمان */
   function servesOf(w) {
     if (!w) return [];
@@ -371,7 +386,7 @@
     var settings = db.settings || {};
     var rates = (opts && opts.rates) || defaultRates(db, weekStart);
     var rows = {};
-    var lines = { tile: [], interlock: [], truck: [], crews: [] };
+    var lines = { tile: [], interlock: [], truck: [], crews: [], daily: [] };
 
     (db.workers || []).forEach(function (w) {
       if (isMonthly(w)) return;   /* الراتب الشهري بيتحسب لوحده — مش داخل أجور الأسبوع */
@@ -380,6 +395,7 @@
         days: 0, tileDays: 0, tileMetres: 0, tileAmt: 0,
         interDays: 0, interCrews: [], interShare: 0, interDaily: 0,
         truckDays: 0, trips: 0, truckAmt: 0,
+        dailyDays: 0, dailyAmt: 0,
         extras: 0, crewExtras: 0, gross: 0, advances: 0, carriedIn: 0, carriedOut: 0, net: 0
       };
     });
@@ -486,6 +502,13 @@
           row.truckDays++; row.days++;
           row.truckAmt = R(row.truckAmt + tdr);
           lines.truck.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', rate: tdr, days: 1, amount: tdr });
+        } else if (e.place === 'daily') {
+          /* يومية حر: مبلغ اليوم اللي اتكتب — من غير أمتار ومن غير طقم */
+          var fdr = (e.rate === null || e.rate === undefined || e.rate === '') ? freeDayRateOf(db, w, weekStart) : Number(e.rate);
+          if (!isFinite(fdr) || fdr <= 0) fdr = freeDayRateOf(db, w, weekStart);
+          row.dailyDays++; row.days++;
+          row.dailyAmt = R(row.dailyAmt + fdr);
+          lines.daily.push({ date: dateStr, workerId: wid, name: w.name, kind: 'free', rate: R(fdr), days: 1, amount: R(fdr) });
         }
       });
 
@@ -579,6 +602,30 @@
     var chargeOv = (db.chargeWeek && db.chargeWeek[weekStart]) || {};
     var factoryDaily = 0;
     var factoryDailyLines = [];
+    /* يوميات حر محمّلة على المصنع — سطر لكل عامل في الأسبوع */
+    var freeAgg = {};
+    days.forEach(function (dateStr) {
+      var dd = db.days && db.days[dateStr];
+      var fe = dd && dd.entries;
+      if (!fe) return;
+      Object.keys(fe).forEach(function (wid) {
+        var e = fe[wid];
+        if (!e || e.place !== 'daily') return;
+        var fw = (db.workers || []).filter(function (x) { return x.id === wid; })[0];
+        if (!fw || isMonthly(fw)) return;
+        var amt = (e.rate === null || e.rate === undefined || e.rate === '') ? freeDayRateOf(db, fw, weekStart) : Number(e.rate);
+        if (!isFinite(amt) || amt <= 0) amt = freeDayRateOf(db, fw, weekStart);
+        if (!freeAgg[wid]) freeAgg[wid] = { id: wid, name: fw.name, days: 0, amount: 0, free: true };
+        freeAgg[wid].days++;
+        freeAgg[wid].amount = R(freeAgg[wid].amount + amt);
+      });
+    });
+    Object.keys(freeAgg).forEach(function (k) {
+      var g = freeAgg[k];
+      g.rate = R(g.amount / (g.days || 1));
+      factoryDaily = R(factoryDaily + g.amount);
+      factoryDailyLines.push(g);
+    });
     (db.workers || []).forEach(function (w) {
       if (w.defPlace === 'truck' || w.payType === 'trip') return;
       if (isMonthly(w)) return;
@@ -783,7 +830,7 @@
     var list = Object.keys(rows).map(function (k) {
       var r = rows[k];
       r.interCrews = r.interCrews.filter(function (x) { return x.charAt(0) !== '*'; });
-      r.gross = R(r.tileAmt + r.interShare + r.interDaily + r.truckAmt + r.extras + r.crewExtras);
+      r.gross = R(r.tileAmt + r.interShare + r.interDaily + r.truckAmt + r.dailyAmt + r.extras + r.crewExtras);
       workerExtras = R(workerExtras + r.extras);
       r.carriedIn = R(carries[r.id] || 0);
       r.net = R(r.gross - r.advances - r.carriedIn);
@@ -831,7 +878,7 @@
     });
     var monDaysTotal = monDayLines.reduce(function (s, x) { return R(s + x.amount); }, 0);
 
-    var totals = { tile: 0, interlock: 0, truck: 0, workerExtras: workerExtras, crewExtras: crewExtras,
+    var totals = { tile: 0, interlock: 0, truck: 0, daily: 0, workerExtras: workerExtras, crewExtras: crewExtras,
                    oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, carriedIn: 0, carriedOut: 0,
                    paid: R(paidTotal), carriedFor: 0, gross: 0, net: 0,
                    crewMetres: 0, crewMoney: 0, factoryDaily: factoryDaily,
@@ -841,6 +888,7 @@
       totals.tile = R(totals.tile + r.tileAmt);
       totals.interlock = R(totals.interlock + r.interShare + r.interDaily + r.crewExtras);
       totals.truck = R(totals.truck + r.truckAmt);
+      totals.daily = R(totals.daily + (r.dailyAmt || 0));
       totals.advances = R(totals.advances + r.advances);
       totals.carriedIn = R(totals.carriedIn + r.carriedIn);
       totals.carriedOut = R(totals.carriedOut + r.carriedOut);
@@ -851,7 +899,7 @@
       totals.crewMetres = R(totals.crewMetres + crews[cid].metres);
       totals.crewMoney = R(totals.crewMoney + crews[cid].total);
     });
-    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.workerExtras + totals.oneoffs + totals.monDays + totals.factoryItems);
+    totals.gross = R(totals.tile + totals.interlock + totals.truck + totals.daily + totals.workerExtras + totals.oneoffs + totals.monDays + totals.factoryItems);
 
     return {
       weekStart: weekStart,
@@ -875,7 +923,7 @@
   var api = {
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
-    weekLabel: weekLabel, crewWage: crewWage, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
+    weekLabel: weekLabel, crewWage: crewWage, freeDayRateOf: freeDayRateOf, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, paidInWeek: paidInWeek, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
     weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
