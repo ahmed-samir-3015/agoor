@@ -633,3 +633,8 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .crewday .chip{width:auto;font-size:12px}
 .crewday .outchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;background:#fff;border:1px solid #e6dff5;border-radius:8px;padding:3px 7px}
 .crewday .outchip .del{font-size:11px;padding:0 4px}
+
+/* فرد الأرضية اللي بيخدم صانع: سطر تابع تحت سطر الصانع */
+.prow.floorrow{background:var(--green-soft);border-top:0;padding-right:22px}
+.prow.floorrow .nm{font-weight:600}
+.prow .autoflag{font-size:10.5px;color:var(--ink-soft);border:1px solid #ded6ea;border-radius:8px;padding:1px 5px;flex:0 0 auto}
