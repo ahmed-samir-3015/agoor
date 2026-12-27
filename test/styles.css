@@ -638,3 +638,7 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .prow.floorrow{background:var(--green-soft);border-top:0;padding-right:22px}
 .prow.floorrow .nm{font-weight:600}
 .prow .autoflag{font-size:10.5px;color:var(--ink-soft);border:1px solid #ded6ea;border-radius:8px;padding:1px 5px;flex:0 0 auto}
+
+/* زرار سجل واحد للطقم */
+.crew-save{margin:8px 12px 12px;width:calc(100% - 24px)}
+.attcrew .cnm{flex:1}
