@@ -3,9 +3,9 @@
   'use strict';
 
   var C = window.Calc;
-  var DEMO = false;
-  var KEY = 'agoor_test_v2';
-  var OLDKEY = 'agoor_test_v1';
+  var DEMO = /(\?|&)demo=1/.test(location.search);
+  var KEY = DEMO ? 'agoor_demo_v2' : 'agoor_v2';
+  var OLDKEY = DEMO ? 'agoor_demo_v1' : 'agoor_v1';
 
   var TILE_ROLES = [
     { id: 'bresta', name: 'بريستا' },
@@ -29,7 +29,7 @@
     if (role === 'gali' || role === 'taneem') return WORKER_ROLE_NAME.mokashta;   /* بيانات قديمة */
     return WORKER_ROLE_NAME[role] || 'بلاط';
   }
-  var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية', monthly: 'شهري' };
+  var PLACE = { tile: 'مصنع البلاط', interlock: 'مصنع الانترلوك', truck: 'العربية', monthly: 'شهري', daily: 'يومية حر' };
 
   /* ---------- الإعدادات والبيانات ---------- */
   function defaultSettings() {
@@ -151,7 +151,7 @@
         return m;
       }
     } catch (e) { console.warn(e); }
-    return emptyDB();
+    return DEMO ? demoDB() : emptyDB();
   }
   function save() {
     if (MIGRATE_FAIL) { alert('البيانات اللي على الجهاز معمولة بنسخة أحدث من التطبيق. مش هكتب فوقها. نزّل نسخة احتياطية وحدّث التطبيق.'); return; }
@@ -363,7 +363,7 @@
   var main = document.getElementById('main');
 
   function render() {
-    document.getElementById('app').classList.add('is-demo');
+    document.getElementById('app').classList.toggle('is-demo', DEMO);
     var bs = document.getElementById('brandsub');
     if (bs) bs.textContent = DB.settings.factoryName || '';
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
@@ -413,12 +413,17 @@
     var trips = d.trips || [];
     var tileTotal = 0;
     tw.forEach(function (rec) { tileTotal += tileRecordInfo(rec, rates, ws).total; });
-    var todayTotal = tileTotal;
+    /* الأرضية اللي بيخدم صنايعة: أرقامهم بتتحسب لوحدها في الحساب — وهنا بنعرضها كمان */
+    var wkFloor = C.computeWeek(DB, ws).lines.tile.filter(function (l) { return l.auto && l.date === S.date; });
+    var floorTotal = 0;
+    wkFloor.forEach(function (l) { floorTotal += Number(l.amount || 0); });
+    var todayTotal = C.R(tileTotal + floorTotal);
     ids.forEach(function (wid) {
       var e = d.entries[wid], w = workerById(wid);
       if (!w || !e) return;
       if (e.place === 'interlock' && w.payType === 'daily') todayTotal += C.crewWage(DB, w, ws);
       else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
+      else if (e.place === 'daily') todayTotal += Number(e.rate || 0) || C.freeDayRateOf(DB, w, ws);
     });
     trips.forEach(function (tr) { todayTotal += Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)); });
     /* أمتار الأطقم + عمال اليوم الواحد + يوميات الشهري: جزء من رقم اليوم زي ما بيظهروا في السجل */
@@ -495,6 +500,7 @@
           if (e.takhlee) amtE = Number(e.rate || 0);
           else if (wE.payType === 'daily') amtE = (e.rate === undefined || e.rate === null || e.rate === '') ? C.crewWage(DB, wE, ws) : Number(e.rate);
         } else if (e.place === 'truck') amtE = truckPayMode(e, wE) === 'trip' ? 0 : C.rateFor(wE, rates, 'driver', ws);
+        else if (e.place === 'daily') amtE = Number(e.rate || 0) || C.freeDayRateOf(DB, wE, ws);
         bits.push(tagE + (amtE ? ' · ' + fmt(amtE) + ' ج' : ''));
       }
       return bits;
@@ -503,7 +509,7 @@
       var base = (w.defPlace || 'tile');
       if (base === 'truck') return [['truck', 'عربية'], ['daily', 'يومية']];
       if (base === 'interlock' || base === 'monthly') return [['interlock', 'إنترلوك'], ['daily', 'يومية']];
-      return [['tile', 'بلاط'], ['interlock', 'إنترلوك'], ['truck', 'عربية']];
+      return [['tile', 'بلاط'], ['interlock', 'إنترلوك'], ['truck', 'عربية'], ['daily', 'يومية']];
     }
     function attRow2(x) {
       var stt = attMap[x.id] || '';
@@ -625,6 +631,16 @@
     html += '<details class="fold" open><summary><span class="ft">الشغل المسجّل النهاردة</span><span class="fv">' + (nLines ? money(todayTotal) : 'فاضي') + '</span></summary><div class="fbody">';
     if (!nLines && !trips.length) html += '<p class="empty">مفيش حاجة متسجلة. دوس على اسم العامل تحت وسجّل شغله.</p>';
     var logRows = [];
+    var floorDone = {};
+    function floorRow(l, gt) {
+      var fromTxt = (l.sources || []).map(function (s0) { return esc(s0.name) + ' ' + fmt(s0.metres) + ' م'; }).join(' + ');
+      return { place: gt.place, key: gt.key, title: gt.title, html:
+        '<div class="prow on floorrow">' +
+        '<span class="who"><span class="nm">' + esc(l.name) + '</span>' +
+        '<span class="tag">أرضية · من ' + fromTxt + ' × ' + fmt(l.rate) + '</span></span>' +
+        '<span class="amt">' + (l.amount ? fmt(l.amount) + ' ج' : '') + '</span>' +
+        '<span class="autoflag">تلقائي</span></div>' };
+    }
     tw.forEach(function (rec) {
       var info = tileRecordInfo(rec, rates, ws);
       var gt = groupOf({ defPlace: 'tile' });
@@ -635,6 +651,21 @@
         '<input class="mini" type="number" inputmode="decimal" data-act="tilework-metres" data-id="' + rec.id + '" value="' + num(rec.metres) + '" placeholder="0">' +
         '<span class="amt">' + (info.total ? fmt(info.total) + ' ج' : '') + '</span>' +
         '<button class="del" data-act="del-tilework" data-id="' + rec.id + '">حذف</button></div>' });
+      /* فرد الأرضية تحت الصانع اللي بيخدمه */
+      wkFloor.forEach(function (l) {
+        if (floorDone[l.workerId]) return;
+        var srcIds = (l.sources || []).map(function (s0) { return s0.id; });
+        var hit = (rec.workers || []).some(function (id) { return srcIds.indexOf(id) !== -1; });
+        if (!hit) return;
+        floorDone[l.workerId] = 1;
+        logRows.push(floorRow(l, gt));
+      });
+    });
+    /* أرضية محضرة من غير سطر للصانع نفسه */
+    wkFloor.forEach(function (l) {
+      if (floorDone[l.workerId]) return;
+      floorDone[l.workerId] = 1;
+      logRows.push(floorRow(l, groupOf({ defPlace: 'tile' })));
     });
     ids.forEach(function (wid) {
       var e = d.entries[wid], w = workerById(wid);
@@ -653,6 +684,7 @@
         else extra = 'على شير الطقم';
       }
       else if (e.place === 'truck') { var tpm = truckPayMode(e, w); amount = tpm === 'trip' ? 0 : C.rateFor(w, rates, 'driver', ws); if (tpm === 'trip') extra = 'بالنقلات'; }
+      else if (e.place === 'daily') { amount = Number(e.rate || 0) || C.freeDayRateOf(DB, w, ws); extra = 'يومية حر'; }
       var gw = groupOf({ defPlace: e.place || w.defPlace, payType: w.payType, crewId: e.crewId || w.crewId });
       logRows.push({ place: gw.place, key: gw.key, title: gw.title, html:
         '<div class="prow on">' +
@@ -962,7 +994,7 @@
       '</div></div>' +
       '<label class="fl">العامل<select id="tw-worker">' + optgroups(list, wid, true) + '</select></label>' +
       '<div class="fl"><span class="lbl">القسم</span><div class="chips">' +
-      ['tile', 'interlock', 'truck'].map(function (p) {
+      ['tile', 'interlock', 'truck', 'daily'].map(function (p) {
         return '<button class="chip' + (p === 'tile' ? ' on' : '') + '" data-act="entry-place" data-v="' + p + '">' + PLACE[p] + '</button>';
       }).join('') + '</div></div>' +
       '<div class="fl"><span class="lbl">الدور (وسعر المتر)</span><div class="chips">' +
@@ -1093,6 +1125,7 @@
     /* يومية اليوم: اللي اتسجلت مع اليوم، وإلا اليومية الأساسية للعامل */
     var dayWage = (st && st.dayWage !== undefined && st.dayWage !== '') ? st.dayWage
       : ((existing && existing.rate !== undefined && existing.rate !== '' && !existing.takhlee) ? existing.rate : C.crewWage(DB, w, weekOfDate()));
+    if (place === 'daily' && (!dayWage || Number(dayWage) <= 0)) dayWage = C.freeDayRateOf(DB, w, weekOfDate());
     S.entry = { workerId: wid, place: place, role: role, crewId: crewId, takhlee: takhlee, rate: tRate, pay: payMode, dayWage: dayWage };
     S.entry.more = more;
     /* تحميل يومية الإنترلوك: طقم معيّن ولا المصنع — بيتسجل للأسبوع كله */
@@ -1149,6 +1182,8 @@
     } else if (place === 'monthly' || w.payType === 'monthly') {
       var mdNow = ((dayData(S.date) || {}).monDays || {})[w.id];
       html += bigNum('e-monday', 'يومية النهاردة', mdNow ? mdNow.amount : '', 'ج', 'الشهري بياخد راتبه من الحساب، والرقم ده يومية زيادة لو اشتغل يوم.');
+    } else if (place === 'daily') {
+      html += bigNum('e-daywage', 'يومية حر النهاردة', dayWage, 'ج', 'مبلغ اليومية بس — من غير أمتار ومن غير تقسيمة طقم. الافتراضي ' + fmt(C.freeDayRateOf(DB, w, weekOfDate())) + ' ج، وتقدر تكتب أي مبلغ.');
     } else if (place === 'truck') {
       if (payMode === 'trip') html += '<p class="s1line">' + esc(w.name) + ' بالنقلة — بيتحسب من «＋ نقلة» فوق.</p>';
       else html += '<p class="s1line">' + esc(w.name) + ' سواق — يوميته النهاردة <b>' + fmt(C.rateFor(w, rates, 'driver', weekOfDate())) + ' ج</b>.<br>السعر ده من الإعدادات › الأسعار.</p>';
@@ -1209,6 +1244,11 @@
     }
     d.entries[wid] = { place: st.place };
     if (st.place === 'truck') d.entries[wid].pay = (st.pay === 'trip') ? 'trip' : 'daily';
+    if (st.place === 'daily') {
+      var fdEl = document.getElementById('e-daywage');
+      var fdVal = fdEl ? Number(fdEl.value || 0) : Number(st.dayWage || 0);
+      d.entries[wid].rate = isFinite(fdVal) && fdVal > 0 ? fdVal : C.freeDayRateOf(DB, w, weekOfDate());
+    }
     if (st.place === 'interlock') {
       d.entries[wid].crewId = st.crewId || w.crewId || null;
       if (st.charge !== undefined && st.charge !== null && st.charge !== '') d.entries[wid].charge = st.charge;
@@ -1603,11 +1643,12 @@
       '<div class="gline"><span>البلاط</span><b>' + money(w.totals.tile) + '</b></div>' +
       '<div class="gline"><span>الانترلوك</span><b>' + money(w.totals.interlock) + '</b></div>' +
       '<div class="gline"><span>العربية</span><b>' + money(w.totals.truck) + '</b></div>' +
+      (w.totals.daily ? '<div class="gline"><span>يوميات حر</span><b>' + money(w.totals.daily) + '</b></div>' : '') +
       (w.totals.workerExtras ? '<div class="gline"><span>بنود إضافية على عمال</span><b>' + money(w.totals.workerExtras) + '</b></div>' : '') +
       (w.totals.crewExtras ? '<div class="gline memo"><span>بنود أطقم مسجّلة (الموزّع منها داخل الانترلوك)</span><b>' + money(w.totals.crewExtras) + '</b></div>' : '') +
       (w.totals.oneoffs ? '<div class="gline"><span>عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' : '') +
       (w.totals.factoryItems ? '<div class="gline"><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' : '') +
-      (w.totals.factoryDaily ? '<div class="gline memo"><span>من الانترلوك: يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
+      (w.totals.factoryDaily ? '<div class="gline memo"><span>يوميات محمّلة على المصنع</span><b>' + money(w.totals.factoryDaily) + '</b></div>' : '') +
       '<div class="gline total"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
       '<div class="gline"><span>مصاريف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       (w.totals.carriedIn > 0 ? '<div class="gline"><span>مرحّل عليه من أسابيع سابقة</span><b>' + money(w.totals.carriedIn) + '</b></div>' : '') +
@@ -1714,6 +1755,11 @@
       });
       var dd = DB.days[dt];
       var e = dd && dd.entries && dd.entries[wid];
+      if (e && e.place === 'daily') {
+        var fdAmt = Number(e.rate || 0) || C.freeDayRateOf(DB, w, ws);
+        bits += '<div class="stline"><span>يومية حر</span><b>' + money(fdAmt) + '</b></div>';
+        dayAmt += fdAmt;
+      }
       if (e && e.place === 'interlock') {
         var cid = e.crewId || w.crewId || null;
         var cn = (crewById(cid) || {}).name || 'طقم';
@@ -2184,6 +2230,7 @@
 
     html += '<section class="card"><header class="cardhead"><h2>الإنترلوك</h2><span class="hint">التخليع</span></header>' +
       '<div class="setrow"><label>يومية التخليع الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="takhleeRate" value="' + num(DB.settings.takhleeRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
+      '<div class="setrow"><label>يومية حر الافتراضية</label><input type="number" inputmode="decimal" data-act="set" data-k="freeDayRate" value="' + num(DB.settings.freeDayRate || 300) + '"><span class="unit">ج/يوم</span></div>' +
       '<p class="note">التخليع شغل إنترلوك: بيتخصم من إجمالي الطقم زي اليوميات، ومفيش أمتار في يومه. الرقم ده افتراضي — وتقدر تغيّره لليوم نفسه من شاشة اليوم.</p></section>';
 
     html += '<section class="card"><header class="cardhead"><h2>العربية</h2></header>' +
@@ -2689,6 +2736,7 @@
     h += '<div class="psum psum-audit">' +
       '<div><span>أجور عمال الكشف قبل المصاريف</span><b>' + money(w.totals.workerGross) + '</b></div>' +
       '<div><span>أجور عمال اليوم الواحد</span><b>' + money(w.totals.oneoffs) + '</b></div>' +
+      (w.totals.daily ? '<div><span>يوميات حر</span><b>' + money(w.totals.daily) + '</b></div>' : '') +
       (w.totals.monDays ? '<div><span>يوميات الشهري</span><b>' + money(w.totals.monDays) + '</b></div>' : '') +
       '<div><span>بنود على المصنع</span><b>' + money(w.totals.factoryItems) + '</b></div>' +
       '<div><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div>' +
@@ -2909,7 +2957,8 @@
         var owW = workerById(oW) || {};
         if (oP === 'tile') { S.tw = null; openTileSheet(null, oW); break; }
         if (oP === 'daily') {
-          S.entry = { workerId: oW, place: (owW.defPlace === 'truck' ? 'truck' : 'interlock') };
+          /* يومية حر: مبلغ اليوم بس — من غير أمتار ومن غير طقم */
+          S.entry = { workerId: oW, place: 'daily', dayWage: C.freeDayRateOf(DB, owW, weekOfDate()) };
           openEntry(oW); break;
         }
         S.entry = { workerId: oW, place: oP };
@@ -3445,5 +3494,5 @@
     window.Cloud.onChange(function () { if (S.tab === 'settings') render(); });
   }
   if (/[?&]print=1/.test(location.search)) previewSheet();
-  window.__AG = { DB: DB, C: C, openTileSheet: openTileSheet, openEntry: openEntry };
+  window.__AG = { DB: DB, C: C, openTileSheet: openTileSheet, openEntry: openEntry, openWorkerStatement: openWorkerStatement };
 })();
