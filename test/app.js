@@ -518,7 +518,17 @@
       var h = '<div class="attrow2"><div class="arow"><button class="anm anmbtn" data-act="quick-w" data-w="' + x.id + '">' + esc(x.name) + '</button>' +
         '<button class="chip att' + (stt === 'present' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="present">حضر</button>' +
         '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
-      if (bits.length) {
+      var eNow = (d.entries || {})[x.id];
+      var oddEntry = !!(eNow && (eNow.place !== 'interlock' || (eNow.crewId && eNow.crewId !== x.crewId)));
+      if (bits.length && simple && !oddEntry) {
+        /* عضو طقم متسجل: من غير تكرار اسم الطقم — بس اليومية لو مش على الشير */
+        var tagS = '';
+        if (eNow && eNow.takhlee) tagS = 'تخليع ' + fmt(Number(eNow.rate || 0)) + ' ج';
+        else if (x.payType === 'daily') tagS = 'يومية ' + fmt(Number(eNow && eNow.rate) || C.crewWage(DB, x, ws)) + ' ج';
+        else if (x.payType === 'covered') tagS = 'بيتقاضى من المسؤول';
+        else if (x.payType === 'owner') tagS = 'مسؤول الطقم';
+        if (tagS) h += '<div class="arec"><span class="arectxt">' + esc(tagS) + '</span></div>';
+      } else if (bits.length) {
         h += '<div class="arec"><span class="arectxt">' + bits.map(esc).join(' + ') + '</span>' +
           '<button class="chip edit" data-act="' + (recIdOf(x.id) ? 'edit-tilework" data-id="' + recIdOf(x.id) : 'edit-entry" data-id="' + x.id) + '">تعديل</button></div>';
       } else if (stt === 'absent') {
@@ -588,6 +598,7 @@
             '<button class="chip cm" data-act="edit-crewmetres" data-crew="' + c.id + '">＋ أمتار الطقم</button>' +
             '<button class="chip" data-act="crew-khalaa" data-c="' + c.id + '">يوم تخليع بس</button>' +
             '<button class="chip" data-act="crew-add-loose" data-c="' + c.id + '">＋ ضيف من غير طقم</button>' +
+            '<button class="chip" data-act="crew-all-absent" data-c="' + c.id + '">الطقم كله غاب</button>' +
           '</div>' +
           '<button class="btn primary wide crew-save" data-act="crew-save" data-c="' + c.id + '">سجّل الطقم</button>' +
           '<div class="crewfoot">' +
@@ -2973,6 +2984,20 @@
         }
         S.entry = { workerId: oW, place: oP };
         openEntry(oW); break;
+      }
+      case 'crew-all-absent': {
+        /* الطقم كله غاب: حضور غاب للكل، ومفيش سطور ولا يوميات ولا أمتار النهاردة */
+        var ca = t.dataset.c;
+        var dca = dayData(S.date, true);
+        dca.attendance = dca.attendance || {};
+        dca.entries = dca.entries || {};
+        activeWorkers().forEach(function (x) {
+          if (x.crewId !== ca) return;
+          dca.attendance[x.id] = 'absent';
+          delete dca.entries[x.id];
+        });
+        if (dca.crewMetres) delete dca.crewMetres[ca];
+        save(); render(); break;
       }
       case 'crew-add-loose': {
         var clc = t.dataset.c;
