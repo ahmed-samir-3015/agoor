@@ -127,8 +127,15 @@ main{padding:14px 12px 0;max-width:640px;margin:0 auto}
 .stsheet{max-height:82vh;overflow:auto}
 .stblock{margin:10px 0;border:1px solid #efe9f7;border-radius:12px;padding:6px 10px;background:#fcfaff}
 .stsub{font-size:12.5px;font-weight:800;color:#6b5a86;margin:8px 0 2px}
-.stday{border-top:1px dashed #ece5f6;padding:6px 0}
-.stday:first-child{border-top:0}
+.stday{border:1px solid #e6dff5;border-radius:14px;padding:10px 12px;margin:0 0 8px;background:#fff}
+.stday:first-child{margin-top:0}
+.stday .stdh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-bottom:6px;border-bottom:1px dashed #eee}
+.stsum{display:flex;gap:8px;margin:10px 0;text-align:center}
+.stsum .ssb{flex:1;background:#fff;border:1px solid #e6dff5;border-radius:12px;padding:8px 4px}
+.stsum .ssb b{display:block;font-size:16px}
+.stsum .ssb span{font-size:11px;color:#6b5b85}
+.stsum .ssb.net{background:#efe7ff;border-color:#c9b6ea}
+.stsum .ssb.net span{color:#4a3a6b}
 .stdh{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#5b4b78;margin-bottom:2px}
 .stline{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0}
 .stline.empty{color:#9a90ad;font-size:13px}
