@@ -1184,6 +1184,42 @@
     return out;
   }
 
+  /* ---------- الحضور: علامة تسجيل بس — مش بتأثر على أي حساب ---------- */
+  function attFor(w) {
+    var map = {};
+    (w.days || []).forEach(function (dt) {
+      var dd = DB.days[dt];
+      var at = dd && dd.attendance;
+      if (!at) return;
+      Object.keys(at).forEach(function (wid) {
+        var v = at[wid];
+        if (v !== 'present' && v !== 'absent') return;
+        if (!map[wid]) map[wid] = { p: 0, a: 0 };
+        if (v === 'present') map[wid].p++; else map[wid].a++;
+      });
+    });
+    return map;
+  }
+  function attPlain(a) {
+    if (!a || (!a.p && !a.a)) return '';
+    return fmt(a.p) + (a.a ? ' \u00b7 \u063a\u0627\u0628 ' + fmt(a.a) : '');
+  }
+  function attCell(a) { var t = attPlain(a); return t || '\u2014'; }
+  /* اللي حضورهم متسجل ومفيش لهم أي شغل في الأسبوع (وبالتالي مش في الجدول) */
+  function attNoWork(w, att, rows) {
+    var inTable = {};
+    (rows || []).forEach(function (r) { inTable[r.id] = true; });
+    var names = [];
+    Object.keys(att).forEach(function (wid) {
+      if (inTable[wid] || !att[wid].p) return;
+      var wk = workerById(wid);
+      if (!wk || wk.active === false) return;
+      if (C.isMonthly(wk)) return;
+      names.push(wk.name);
+    });
+    return names;
+  }
+
   function renderSettle() {
     var ws = C.weekStartOf(S.date);
     freezePastWeek(ws);
@@ -1434,27 +1470,31 @@
 
     /* كشف كل عامل */
     var finalRows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
+    var att = attFor(w);
+    var noWork = attNoWork(w, att, finalRows);
     html += '<section class="card"><header class="cardhead"><h2>كشف كل عامل</h2></header>';
     if (!finalRows.length) html += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
     else {
-      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>الإجمالي</th><th>مصاريف</th><th>مرحّل عليه</th><th>الصافي</th></tr></thead><tbody>';
+      html += '<table class="tbl"><thead><tr><th>الاسم</th><th>حضر</th><th>الإجمالي</th><th>مصاريف</th><th>مرحّل عليه</th><th>الصافي</th></tr></thead><tbody>';
       var keshfWorkers = finalRows.map(function (r) { return workerById(r.id); }).filter(Boolean);
       var keshfRowOf = {};
       finalRows.forEach(function (r) {
-        keshfRowOf[r.id] = '<tr><td class="nmcell"><button class="linkbtn" data-act="wstmt" data-id="' + r.id + '">' + esc(r.name) + '</button>' + (r.extras ? '<small>فيه بند ' + (r.extras > 0 ? '+' : '−') + fmt(Math.abs(r.extras)) + '</small>' : '') + '</td>' +
-          '<td>' + fmt(r.gross) + '</td><td class="adv">' + (r.advances ? fmt(r.advances) : '—') + '</td>' +
-          '<td class="adv">' + (r.carriedIn ? fmt(r.carriedIn) : '—') + '</td>' +
+        keshfRowOf[r.id] = '<tr><td class="nmcell"><button class="linkbtn" data-act="wstmt" data-id="' + r.id + '">' + esc(r.name) + '</button>' + (r.extras ? '<small>فيه بند ' + (r.extras > 0 ? '+' : '\u2212') + fmt(Math.abs(r.extras)) + '</small>' : '') + '</td>' +
+          '<td class="attcell">' + attCell(att[r.id]) + '</td>' +
+          '<td>' + fmt(r.gross) + '</td><td class="adv">' + (r.advances ? fmt(r.advances) : '\u2014') + '</td>' +
+          '<td class="adv">' + (r.carriedIn ? fmt(r.carriedIn) : '\u2014') + '</td>' +
           '<td class="netcell">' + fmt(r.net) + (r.carriedOut ? '<small class="carryout">مرحّل ' + fmt(r.carriedOut) + '</small>' : '') + '</td></tr>';
       });
       var lastKP = null, lastKK = null;
       groupWorkers(keshfWorkers).forEach(function (g) {
-        if (g.place !== lastKP) { html += '<tr class="grprow"><td colspan="5">' + esc(placeTitle(g.place)) + '</td></tr>'; lastKP = g.place; lastKK = null; }
-        if (g.place === 'interlock' && g.key !== lastKK) { html += '<tr class="grprow sub"><td colspan="5">' + esc(g.title) + '</td></tr>'; }
+        if (g.place !== lastKP) { html += '<tr class="grprow"><td colspan="6">' + esc(placeTitle(g.place)) + '</td></tr>'; lastKP = g.place; lastKK = null; }
+        if (g.place === 'interlock' && g.key !== lastKK) { html += '<tr class="grprow sub"><td colspan="6">' + esc(g.title) + '</td></tr>'; }
         lastKK = g.key;
-        g.workers.forEach(function (w) { html += keshfRowOf[w.id] || ''; });
+        g.workers.forEach(function (ww) { html += keshfRowOf[ww.id] || ''; });
       });
-      html += '<tr class="total"><td>إجمالي الكشف</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + fmt(w.totals.advances) + '</td><td>' + fmt(w.totals.carriedIn) + '</td><td>' + fmt(w.totals.workerNet) + '</td></tr></tbody></table>';
+      html += '<tr class="total"><td>إجمالي الكشف</td><td>\u2014</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + fmt(w.totals.advances) + '</td><td>' + fmt(w.totals.carriedIn) + '</td><td>' + fmt(w.totals.workerNet) + '</td></tr></tbody></table>';
     }
+    if (noWork.length) html += '<div class="attno"><b>حضر ومفيش له شغل:</b> ' + esc(noWork.join('\u060c ')) + '</div>';
     html += '</section>';
 
     html += '<section class="card grand">'  +
@@ -2511,13 +2551,16 @@
         '<td>الإجمالي</td><td>' + fmt(w.totals.workerNet) + '</td><td>' + fmt(w.totals.paid) + '</td><td class="pb">' + fmt(C.R(w.totals.workerNet - w.totals.paid)) + '</td>');
     }
 
+    var patt = attFor(w);
+    var pnoWork = attNoWork(w, patt, rows);
     if (rows.length) {
       var b6 = rows.map(function (r) {
-        return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
+        return '<tr><td class="pname">' + esc(r.name) + '</td><td>' + attPlain(patt[r.id]) + '</td><td>' + fmt(r.gross) + '</td><td>' + (r.advances ? fmt(r.advances) : '') + '</td><td>' + (r.carriedIn ? fmt(r.carriedIn) : '') + '</td><td class="pb">' + fmt(r.net) + '</td><td>' + (r.carriedOut ? fmt(r.carriedOut) : '') + '</td></tr>';
       }).join('');
-      h += table('كشف كل عامل', ['الاسم', 'الإجمالي', 'مصاريف', 'مرحّل عليه', 'الصافي', 'مرحّل للأسبوع الجاي'], b6,
-        '<td>الإجمالي</td><td>' + fmt(w.totals.workerGross) + '</td><td>' + (w.totals.advances ? fmt(w.totals.advances) : '') + '</td><td>' + (w.totals.carriedIn ? fmt(w.totals.carriedIn) : '') + '</td><td class="pb">' + fmt(w.totals.workerNet) + '</td><td>' + (w.totals.carriedOut ? fmt(w.totals.carriedOut) : '') + '</td>');
+      h += table('كشف كل عامل', ['الاسم', 'حضر', 'الإجمالي', 'مصاريف', 'مرحّل عليه', 'الصافي', 'مرحّل للأسبوع الجاي'], b6,
+        '<td>الإجمالي</td><td></td><td>' + fmt(w.totals.workerGross) + '</td><td>' + (w.totals.advances ? fmt(w.totals.advances) : '') + '</td><td>' + (w.totals.carriedIn ? fmt(w.totals.carriedIn) : '') + '</td><td class="pb">' + fmt(w.totals.workerNet) + '</td><td>' + (w.totals.carriedOut ? fmt(w.totals.carriedOut) : '') + '</td>');
     }
+    if (pnoWork.length) h += '<div class="pattno"><b>حضر ومفيش له شغل:</b> ' + esc(pnoWork.join('\u060c ')) + '</div>';
 
     h += '<div class="psum psum-audit">' +
       '<div><span>أجور عمال الكشف قبل المصاريف</span><b>' + money(w.totals.workerGross) + '</b></div>' +
@@ -2705,7 +2748,10 @@
         if (nw && nw.checked) rec.week = C.addDays(C.weekStartOf(S.date), 7);
         DB.advances.push(rec);
         S.advSession = (S.advSession || []).concat([rec.id]);
-        save(); render(); setTimeout(function () { openAdvanceForm(nw && nw.checked); }, 0); break;
+        var keepNext = !!(nw && nw.checked);
+        save(); render();
+        setTimeout(function () { openAdvanceForm(keepNext); }, 0);
+        break;
       }
       case 'del-advance': {
         DB.advances = DB.advances.filter(function (a) { return a.id !== t.dataset.id; });
