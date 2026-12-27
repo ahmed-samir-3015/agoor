@@ -649,3 +649,8 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .looselist .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:14px 4px;border:0;border-top:1px solid #efe9f6;background:none;font:inherit;text-align:right}
 .looselist .pn{font-weight:700;font-size:15px}
 .looselist .pa{font-size:12.5px;color:var(--ink-soft)}
+
+/* سطر التخليع القابل للتعديل + قايمة العمال في شيت اليومية الحر */
+.arec .tagbtn{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:right;text-decoration:underline dotted}
+.addotherrow{padding:6px 12px 10px}
+.fdchips{max-height:190px;overflow:auto}
