@@ -485,7 +485,10 @@
       if (e) {
         var wE = workerById(wid);
         var tagE = PLACE[e.place] || '';
-        if (e.place === 'interlock') { var ccE = crewById(e.crewId || wE.crewId); tagE = ccE ? ccE.name : 'انترلوك'; }
+        if (e.place === 'interlock') {
+          var ccE = crewById(e.crewId || wE.crewId);
+          tagE = e.takhlee ? 'تخليع' : (ccE ? ccE.name : 'انترلوك');
+        }
         if (e.place === 'truck') tagE += truckPayMode(e, wE) === 'trip' ? ' · نقلة' : ' · يومية';
         var amtE = 0;
         if (e.place === 'interlock') {
@@ -561,7 +564,7 @@
         var cst = cAtt[c.id] || '';
         var cmC = (d.crewMetres || {})[c.id] || {};
         var prodC = Object.keys(cmC).some(function (k) { return Number(cmC[k]) > 0; });
-        var khC = interWA.filter(function (x) { var e0 = (d.entries || {})[x.id]; return e0 && e0.takhlee; }).length;
+        var khC = interWA.filter(function (x) { var e0 = (d.entries || {})[x.id]; return e0 && e0.takhlee && x.crewId === c.id; }).length;
         var outsC = (DB.oneoffs || []).filter(function (o) { return o.date === S.date && o.crewId === c.id; });
         html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span>' +
           '<button class="chip att' + (cst === 'present' ? ' on' : '') + '" data-act="catt" data-c="' + c.id + '" data-v="present">جه</button>' +
