@@ -849,6 +849,32 @@
     return out.length ? out : all.filter(function (w) { return w.payType !== 'monthly' && w.defPlace !== 'monthly'; });
   }
 
+  /* إجمالي أمتار الطقم — بيتحدّث لحظي مع أي رقم */
+  function crewSumNow(rootEl, cid) {
+    if (!rootEl) return 0;
+    var rates2 = C.defaultRates(DB, weekOfDate());
+    var c2 = crewById(cid) || {};
+    var prods2 = (c2.products && c2.products.length) ? c2.products : [{ id: 'p1', rate: Number(c2.rate || 0) }];
+    function rateOf(ccid, pid) {
+      var rt = ((rates2.crews || {})[ccid] || {})[pid];
+      if (rt === undefined || rt === null || rt === '') {
+        var pr = prods2.filter(function (x) { return x.id === pid; })[0];
+        rt = pr ? Number(pr.rate || 0) : 0;
+      }
+      return Number(rt) || 0;
+    }
+    var sum = 0;
+    Array.prototype.forEach.call(rootEl.querySelectorAll('[data-act="crew-metres"]'), function (inp) {
+      var rt = rateOf(inp.dataset.crew, inp.dataset.prod);
+      sum += (Number(inp.value) || 0) * rt;
+      var amtEl = inp.parentElement.querySelector('.amt');
+      if (amtEl) amtEl.textContent = fmt((Number(inp.value) || 0) * rt) + ' ج';
+    });
+    var el = rootEl.querySelector('.crewsum b');
+    if (el) el.textContent = fmt(C.R(sum)) + ' ج';
+    return C.R(sum);
+  }
+
   function openCrewSheet(crewId) {
     var d = dayData(S.date, true);
     var rates = C.defaultRates(DB, weekOfDate());
@@ -3220,21 +3246,8 @@
       var ccid = t.dataset.crew, pid = t.dataset.prod;
       if (!d.crewMetres[ccid] || typeof d.crewMetres[ccid] !== 'object') d.crewMetres[ccid] = {};
       d.crewMetres[ccid][pid] = t.value; save();
-      var rates2 = C.defaultRates(DB, weekOfDate());
-      var rt2 = ((rates2.crews || {})[ccid] || {})[pid];
-      if (rt2 === undefined) rt2 = 0;
-      var amt2 = t.parentElement.querySelector('.amt');
-      if (amt2) amt2.textContent = fmt((Number(t.value) || 0) * Number(rt2)) + ' ج';
-      var blk = t.closest('.crewblock');
-      if (blk) {
-        var sum = 0;
-        blk.querySelectorAll('[data-act="crew-metres"]').forEach(function (inp) {
-          var r3 = ((rates2.crews || {})[inp.dataset.crew] || {})[inp.dataset.prod] || 0;
-          sum += (Number(inp.value) || 0) * Number(r3);
-        });
-        var el = blk.querySelector('.crewsum b');
-        if (el) el.textContent = fmt(sum) + ' ج';
-      }
+      var blk = t.closest('.crewblock') || t.closest('.sheet') || t.parentElement;
+      crewSumNow(blk, ccid);
     } else if (act === 'wsearch') {
       var q = t.value.trim();
       document.querySelectorAll('.wrow').forEach(function (row) {
