@@ -436,6 +436,38 @@
         lines.tile.push({ date: dateStr, workerId: wid, name: lw.name, role: lrole, metres: lm, rate: lrate, amount: R(lm * lrate) });
       });
 
+      /* فرد الأرضية اللي بيخدم صنايعة: أرقامه بتتكوّن لوحده من أمتار اللي بيخدمهم
+         (بس لو محضرش أو اتسجل له سطر بنفسه، مفيش حساب تلقائي) */
+      var attDay = d.attendance || {};
+      (db.workers || []).forEach(function (w) {
+        var row = rows[w.id];
+        if (!row) return;
+        if (attDay[w.id] !== 'present') return;
+        var masters = servesOf(w);
+        if (!masters.length) return;
+        var mine = lines.tile.some(function (l) { return l.date === dateStr && l.workerId === w.id; });
+        if (mine) return;
+        var total = 0, srcs = [];
+        masters.forEach(function (mid) {
+          /* الصانع اللي اتعلّم غايب مش بيتحسب عليه حاجة */
+          if (attDay[mid] === 'absent') return;
+          var mm = 0;
+          lines.tile.forEach(function (l) { if (l.date === dateStr && l.workerId === mid) mm = R(mm + l.metres); });
+          if (!mm) return;
+          var mw = byIdDay[mid];
+          srcs.push({ id: mid, name: mw ? mw.name : '', metres: mm });
+          total = R(total + mm);
+        });
+        if (!total) return;
+        var roleA = payRole(w.defRole || 'ardiya');
+        var rateA = rateFor(w, rates, roleA, weekStart);
+        row.tileDays++; row.days++;
+        row.tileMetres = R(row.tileMetres + total);
+        row.tileAmt = R(row.tileAmt + total * rateA);
+        lines.tile.push({ date: dateStr, workerId: w.id, name: w.name, role: roleA, metres: total, rate: rateA,
+          amount: R(total * rateA), auto: true, sources: srcs });
+      });
+
       Object.keys(d.entries || {}).forEach(function (wid) {
         var e = d.entries[wid], row = rows[wid];
         if (!row || !e || e.place === 'tile') return;
