@@ -628,7 +628,9 @@
       }
     }
     var truckWA = actW.filter(function (x) { return x.defPlace === 'truck'; });
-    if (truckWA.length) { html += attGrp('العربية'); truckWA.forEach(function (x) { html += attRow2(x); }); }
+    html += attGrp('العربية');
+    truckWA.forEach(function (x) { html += attRow2(x); });
+    html += '<div class="addotherrow"><button class="chip" data-act="add-other-truck">＋ ضيف من قسم تاني</button></div>';
     var monWA = actW.filter(function (x) { return x.payType === 'monthly' || x.defPlace === 'monthly'; });
     if (monWA.length) { html += attGrp('رواتب شهرية'); monWA.forEach(function (x) { html += attRow2(x); }); }
     html += '</section>';
@@ -902,24 +904,6 @@
   }
 
   /* عمال القسم بس في قايمة الاختيار — ومعاهم أي حد متسجل بالفعل في السطر ده */
-  /* العامل له مكان واحد في اليوم: لو اتنقل قسم، سطر القسم التاني بيتشال */
-  function clearOtherDayWork(wid, keepPlace) {
-    var dd = dayData(S.date, true);
-    dd.entries = dd.entries || {};
-    dd.tileWork = dd.tileWork || [];
-    if (keepPlace === 'tile') {
-      var e0 = dd.entries[wid];
-      if (e0 && e0.place && e0.place !== 'tile') delete dd.entries[wid];
-      return;
-    }
-    dd.tileWork = dd.tileWork.filter(function (r) {
-      if ((r.workers || []).indexOf(wid) === -1) return true;
-      r.workers = r.workers.filter(function (id) { return id !== wid; });
-      if (r.stages) delete r.stages[wid];
-      return r.workers.length > 0;
-    });
-  }
-
   /* مين في الطقم النهاردة: سطر اليوم بيسبق طقم العامل نفسه */
   function crewMenToday(cid) {
     var dd = DB.days[S.date] || {};
@@ -1119,7 +1103,6 @@
       var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
       if (rec) { rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; rec.stages = st.stages || {}; }
     } else {
-      workers.forEach(function (widT) { clearOtherDayWork(widT, 'tile'); });
       d.tileWork.push({ id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: st.split, stages: st.stages || {} });
     }
     save(); S.tw = null; closeModal(); render();
@@ -1304,7 +1287,6 @@
       else d.monDays[wid] = { amount: Number(mdV) };
       save(); S.entry = null; closeModal(); render(); return;
     }
-    if (st.place !== 'tile') clearOtherDayWork(wid, st.place);
     d.entries[wid] = { place: st.place };
     if (st.place === 'truck') d.entries[wid].pay = (st.pay === 'trip') ? 'trip' : 'daily';
     if (st.place === 'daily') {
@@ -2890,7 +2872,6 @@
           var dFD = dayData(S.date, true);
           dFD.attendance = dFD.attendance || {};
           dFD.attendance[S.freeW] = 'present';
-          clearOtherDayWork(S.freeW, 'daily');
           dFD.entries = dFD.entries || {};
           dFD.entries[S.freeW] = { place: 'daily', rate: amtFD };
           if (noteFD) dFD.entries[S.freeW].note = noteFD;
@@ -3056,8 +3037,14 @@
           stagesS[partnerS] = C.payRole((workerById(partnerS) || {}).defRole || 'gali');
         }
         d.tileWork = d.tileWork || [];
-        workersS.forEach(function (widS2) { clearOtherDayWork(widS2, 'tile'); });
-        d.tileWork.push({ id: uid('tw'), role: roleS, metres: mS, workers: workersS, split: workersS.length > 1 ? 'half' : 'full', stages: stagesS });
+        var sameT = d.tileWork.filter(function (r0) {
+          if (r0.role !== roleS) return false;
+          var ws0 = r0.workers || [];
+          if (ws0.length !== workersS.length) return false;
+          return workersS.every(function (id2) { return ws0.indexOf(id2) !== -1; });
+        })[0];
+        if (sameT) sameT.metres = C.R(Number(sameT.metres || 0) + mS);
+        else d.tileWork.push({ id: uid('tw'), role: roleS, metres: mS, workers: workersS, split: workersS.length > 1 ? 'half' : 'full', stages: stagesS });
         if (S.att) delete S.att[wS];
         save(); render(); break;
       }
@@ -3143,7 +3130,6 @@
         coD.attendance = coD.attendance || {};
         coD.attendance[coW] = 'present';
         coD.entries = coD.entries || {};
-        clearOtherDayWork(coW, 'interlock');
         var coE = coD.entries[coW] || {};
         coE.place = 'interlock';
         coE.crewId = coC2;
@@ -3160,11 +3146,51 @@
           '<div class="looselist">' + candsT.map(function (x) {
             var own = crewById(x.crewId);
             var lbl = own ? own.name : (PLACE[x.defPlace] || '');
-            return '<button class="pick" data-act="add-other-tile-do" data-w="' + x.id + '">' +
+            return '<button class="pick" data-act="add-other-tile-role" data-w="' + x.id + '">' +
               '<span class="pn">' + esc(x.name) + '</span><span class="pa">' + esc(lbl) + '</span></button>';
           }).join('') + '</div>' +
           '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
         break;
+      }
+      case 'add-other-tile-role': {
+        var orW = workerById(t.dataset.w);
+        if (!orW) break;
+        var orDef = ['bresta', 'makana', 'ardiya', 'gali', 'taneem'].indexOf(orW.defRole) !== -1 ? orW.defRole : 'gali';
+        openModal('<div class="sheet"><h2>' + esc(orW.name) + ' في البلاط</h2>' +
+          '<p class="note">هيشتغل في البلاط النهاردة بس، وبسعر البلاط. اختار دوره.</p>' +
+          '<div class="fl"><span class="lbl">الدور</span><div class="chips">' +
+          ['bresta', 'makana', 'ardiya', 'gali'].map(function (r2) {
+            return '<button class="chip' + (r2 === orDef ? ' on' : '') + '" data-act="add-other-tile-do" data-w="' + orW.id + '" data-role="' + r2 + '">' + (ROLE_NAME[r2] || r2) + '</button>';
+          }).join('') + '</div></div>' +
+          '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
+        break;
+      }
+      case 'add-other-truck': {
+        var candsTr = activeWorkers().filter(function (x) { return (x.defPlace || 'tile') !== 'truck'; });
+        if (!candsTr.length) { alert('مفيش عمال من أقسام تانية.'); break; }
+        openModal('<div class="sheet"><h2>ضيف على العربية</h2>' +
+          '<p class="note">هيشتغل على العربية النهاردة بس، وحسابه بالنقلات.</p>' +
+          '<div class="looselist">' + candsTr.map(function (x) {
+            var own = crewById(x.crewId);
+            var lbl = own ? own.name : (PLACE[x.defPlace] || '');
+            return '<button class="pick" data-act="add-other-truck-do" data-w="' + x.id + '">' +
+              '<span class="pn">' + esc(x.name) + '</span><span class="pa">' + esc(lbl) + '</span></button>';
+          }).join('') + '</div>' +
+          '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
+        break;
+      }
+      case 'add-other-truck-do': {
+        var atW = workerById(t.dataset.w);
+        if (!atW) break;
+        var atD = dayData(S.date, true);
+        atD.attendance = atD.attendance || {};
+        atD.attendance[atW.id] = 'present';
+        atD.entries = atD.entries || {};
+        var atE = atD.entries[atW.id] || {};
+        atE.place = 'truck';
+        atE.pay = 'trip';
+        atD.entries[atW.id] = atE;
+        save(); closeModal(); render(); break;
       }
       case 'add-other-tile-do': {
         var otW = workerById(t.dataset.w);
@@ -3172,11 +3198,14 @@
         var otD = dayData(S.date, true);
         otD.tileWork = otD.tileWork || [];
         var TILE_ROLES_OK = ['bresta', 'makana', 'ardiya', 'gali', 'taneem'];
-        var otRole = TILE_ROLES_OK.indexOf(otW.defRole) !== -1 ? otW.defRole : 'gali';
+        var otRole = (t.dataset.role && TILE_ROLES_OK.indexOf(t.dataset.role) !== -1) ? t.dataset.role
+          : (TILE_ROLES_OK.indexOf(otW.defRole) !== -1 ? otW.defRole : 'gali');
         otD.attendance = otD.attendance || {};
         otD.attendance[otW.id] = 'present';
-        clearOtherDayWork(otW.id, 'tile');
-        otD.tileWork.push({ id: uid('tw'), role: C.payRole(otRole), metres: 0, workers: [otW.id], split: 'full', stages: {}, other: true });
+        var otSame = (otD.tileWork || []).filter(function (r1) {
+          return r1.role === C.payRole(otRole) && (r1.workers || []).indexOf(otW.id) !== -1;
+        })[0];
+        if (!otSame) otD.tileWork.push({ id: uid('tw'), role: C.payRole(otRole), metres: 0, workers: [otW.id], split: 'full', stages: {}, other: true });
         save(); closeModal(); render(); break;
       }
       case 'crew-add-loose': {
@@ -3218,7 +3247,6 @@
         var lww2 = workerById(al.workerId);
         if (!lww2) break;
         lww2.crewId = al.crewId;
-        clearOtherDayWork(al.workerId, 'interlock');
         var dl2 = dayData(S.date, true);
         dl2.attendance = dl2.attendance || {};
         dl2.attendance[al.workerId] = 'present';
