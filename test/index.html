@@ -13,9 +13,29 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=84">
+<link rel="stylesheet" href="styles.css?v=85">
 </head>
-<body>
+<body data-build="85">
+<script>
+/* لو المتصفح فاتح نسخة قديمة من الكاش، نعيد التحميل مرة واحدة على النسخة الجديدة */
+(function () {
+  var V = '85';
+  try {
+    fetch('index.html?cb=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = /data-build="(\d+)"/.exec(t);
+      if (m && m[1] !== V) location.replace('index.html?v=' + m[1] + '&cb=' + Date.now());
+    }).catch(function () {});
+  } catch (e) {}
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { try { r.update(); } catch (e) {} });
+      });
+    }
+    if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+  } catch (e) {}
+})();
+</script>
 <div id="app">
   <header class="topbar">
     <img class="brandlogo" src="../logo.png" alt="">
@@ -23,7 +43,7 @@
       <div class="brand">أجور المصنع</div>
       <div class="brandsub" id="brandsub"></div>
     </div>
-    <div class="demoflag" id="demoflag">نسخة للتجربة</div>
+    <div class="demoflag" id="demoflag">نسخة للتجربة · v85</div>
   </header>
 
   <main id="main"></main>
@@ -75,8 +95,8 @@
 </script>
 <script src="firebase-config.js"></script>
 <script src="cloud.js"></script>
-<script src="calc.js?v=84"></script>
-<script src="app.js?v=84"></script>
+<script src="calc.js?v=85"></script>
+<script src="app.js?v=85"></script>
 <button id="__reseed" style="position:fixed;left:10px;bottom:78px;z-index:2147483000;padding:9px 13px;border-radius:999px;border:0;background:#4b2178;color:#fff;font:600 13px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.28)">رجّع بيانات البداية</button>
 <script>
   /* سيرفس وركر خاص بالمسار ده: مفيش كاش، وبيشيل أي كاش قديم */
