@@ -753,7 +753,7 @@
       var looseA = interWA.filter(function (x) {
         var e0 = (d.entries || {})[x.id];
         if (e0 && e0.place === 'interlock' && e0.crewId) return false;
-        if (e0 && e0.place && e0.place !== 'interlock') return false;
+        /* أي عامل إنترلوك من غير طقم لازم يظهر — أيّاً كان المكان اللي اشتغل فيه النهاردة */
         return !(DB.settings.crews || []).some(function (c) { return c.id === x.crewId; });
       });
       if (looseA.length) {
