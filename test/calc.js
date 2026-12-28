@@ -486,30 +486,35 @@
 
       Object.keys(d.entries || {}).forEach(function (wid) {
         var e = d.entries[wid], row = rows[wid];
-        if (!row || !e || e.place === 'tile') return;
+        if (!row || !e) return;
         var w = byIdDay[wid];
         if (!w) return;
-        if (e.place === 'interlock') {
-          var cid0 = e.crewId || w.crewId || null;
-          row.interDays++; row.days++;
-          if (cid0 && row.interCrews.indexOf(cid0) === -1) row.interCrews.push(cid0);
-          /* يوميات أعضاء الأطقم بتتحسب مع الطقم بعد ما الأمتار تتجمع */
-        } else if (e.place === 'truck') {
-          /* طريقة الحساب بتتسجل مع اليوم نفسه، عشان تغيير نوع العامل مايغيّرش أسابيع قديمة */
-          var tmode = e.pay || ((w.payType || 'daily') === 'trip' ? 'trip' : 'daily');
-          if (tmode === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
-          var tdr = rateFor(w, rates, 'driver', weekStart);
-          row.truckDays++; row.days++;
-          row.truckAmt = R(row.truckAmt + tdr);
-          lines.truck.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', rate: tdr, days: 1, amount: tdr });
-        } else if (e.place === 'daily') {
-          /* يومية حر: مبلغ اليوم اللي اتكتب — من غير أمتار ومن غير طقم */
-          var fdr = (e.rate === null || e.rate === undefined || e.rate === '') ? freeDayRateOf(db, w, weekStart) : Number(e.rate);
-          if (!isFinite(fdr) || fdr <= 0) fdr = freeDayRateOf(db, w, weekStart);
-          row.dailyDays++; row.days++;
-          row.dailyAmt = R(row.dailyAmt + fdr);
-          lines.daily.push({ date: dateStr, workerId: wid, name: w.name, kind: 'free', rate: R(fdr), days: 1, amount: R(fdr) });
-        }
+        /* الراجل ممكن يشتغل في أكتر من مكان في نفس اليوم: المكان الأساسي + سطور إضافية */
+        var allE = [e].concat(e.more || []);
+        allE.forEach(function (en, ei) {
+          if (!en || en.place === 'tile') return;
+          if (en.place === 'interlock') {
+            var cid0 = en.crewId || w.crewId || null;
+            row.interDays++; if (!ei) row.days++;
+            if (cid0 && row.interCrews.indexOf(cid0) === -1) row.interCrews.push(cid0);
+            /* يوميات أعضاء الأطقم بتتحسب مع الطقم بعد ما الأمتار تتجمع */
+          } else if (en.place === 'truck') {
+            /* طريقة الحساب بتتسجل مع اليوم نفسه، عشان تغيير نوع العامل مايغيّرش أسابيع قديمة */
+            var tmode = en.pay || ((w.payType || 'daily') === 'trip' ? 'trip' : 'daily');
+            if (tmode === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
+            var tdr = rateFor(w, rates, 'driver', weekStart);
+            row.truckDays++; if (!ei) row.days++;
+            row.truckAmt = R(row.truckAmt + tdr);
+            lines.truck.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', rate: tdr, days: 1, amount: tdr });
+          } else if (en.place === 'daily') {
+            /* يومية حر: مبلغ اليوم اللي اتكتب — من غير أمتار ومن غير طقم */
+            var fdr = (en.rate === null || en.rate === undefined || en.rate === '') ? freeDayRateOf(db, w, weekStart) : Number(en.rate);
+            if (!isFinite(fdr) || fdr <= 0) fdr = freeDayRateOf(db, w, weekStart);
+            row.dailyDays++; if (!ei) row.days++;
+            row.dailyAmt = R(row.dailyAmt + fdr);
+            lines.daily.push({ date: dateStr, workerId: wid, name: w.name, kind: 'free', rate: R(fdr), days: 1, amount: R(fdr), note: en.note || '' });
+          }
+        });
       });
 
       (d.trips || []).forEach(function (tr) {
@@ -637,21 +642,27 @@
       days.forEach(function (dateStr) {
         var d = db.days && db.days[dateStr];
         var e = d && d.entries && d.entries[w.id];
-        if (!e || e.place !== 'interlock') return;
+        if (!e) return;
+        var il = [];
+        if (e.place === 'interlock') il.push(e);
+        (e.more || []).forEach(function (m) { if (m && m.place === 'interlock') il.push(m); });
+        if (!il.length) return;
         if (!anyCrew && e.crewId) anyCrew = e.crewId;
-        /* تحميل اليومية: اليوم نفسه لو محدد، وإلا الافتراضي الأسبوعي تحت */
-        var dayTarget = (e.charge === undefined || e.charge === null || e.charge === '') ? null : e.charge;
-        if (e.takhlee) {
-          var r0 = (e.rate === null || e.rate === undefined || e.rate === '') ? Number(w.rate || 0) : Number(e.rate);
-          if (!isFinite(r0)) r0 = 0;
-          items.push({ kind: 'takhlee', amount: R(r0), target: dayTarget || e.crewId || null });
-        } else if ((w.payType || '') === 'daily') {
-          /* يومية اليوم: اللي اتسجلت مع اليوم نفسه، وإلا اليومية الأساسية للعامل */
-          var dr = (e.rate === null || e.rate === undefined || e.rate === '') ? wr : Number(e.rate);
-          if (!isFinite(dr)) dr = wr;
-          /* التحميل: اللي اتحدد لليوم، وإلا طقم اليوم نفسه، وبعدها الافتراضي الأسبوعي */
-          items.push({ kind: 'daily', amount: R(dr), target: dayTarget || explicitTarget || e.crewId || null });
-        }
+        il.forEach(function (en) {
+          /* تحميل اليومية: اليوم نفسه لو محدد، وإلا الافتراضي الأسبوعي تحت */
+          var dayTarget = (en.charge === undefined || en.charge === null || en.charge === '') ? null : en.charge;
+          if (en.takhlee) {
+            var r0 = (en.rate === null || en.rate === undefined || en.rate === '') ? Number(w.rate || 0) : Number(en.rate);
+            if (!isFinite(r0)) r0 = 0;
+            items.push({ kind: 'takhlee', amount: R(r0), target: dayTarget || en.crewId || null });
+          } else if ((w.payType || '') === 'daily') {
+            /* يومية اليوم: اللي اتسجلت مع اليوم نفسه، وإلا اليومية الأساسية للعامل */
+            var dr = (en.rate === null || en.rate === undefined || en.rate === '') ? wr : Number(en.rate);
+            if (!isFinite(dr)) dr = wr;
+            /* التحميل: اللي اتحدد لليوم، وإلا طقم اليوم نفسه، وبعدها الافتراضي الأسبوعي */
+            items.push({ kind: 'daily', amount: R(dr), target: dayTarget || explicitTarget || en.crewId || null });
+          }
+        });
       });
       if (!items.length) return;
       var weekTarget = chargeOv[w.id] !== undefined ? chargeOv[w.id]
