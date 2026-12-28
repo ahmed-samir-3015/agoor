@@ -592,14 +592,19 @@
       if (!d || !d.entries) return;
       Object.keys(d.entries).forEach(function (wid) {
         var e = d.entries[wid];
-        if (!e || e.place !== 'interlock') return;
+        if (!e) return;
         var w = byId[wid];
         if (!w) return;
-        var cid = e.crewId || w.crewId || null;
-        if (!cid || !crews[cid]) return;
-        if (e.takhlee) return;                 /* يوم التخليع مش يوم إنتاج */
-        crewDays[cid] = crewDays[cid] || {};
-        crewDays[cid][wid] = (crewDays[cid][wid] || 0) + 1;
+        /* العامل ممكن يكون سطره الأساسي بلاط/عربية/يومية وليه سطر إنترلوك في نفس اليوم
+           — النصيب بيتحسب على سطر الإنترلوك نفسه، أياً كان مكانه */
+        [e].concat(e.more || []).forEach(function (en) {
+          if (!en || en.place !== 'interlock') return;
+          if (en.takhlee) return;              /* يوم التخليع مش يوم إنتاج */
+          var cid = en.crewId || w.crewId || null;
+          if (!cid || !crews[cid]) return;
+          crewDays[cid] = crewDays[cid] || {};
+          crewDays[cid][wid] = (crewDays[cid][wid] || 0) + 1;
+        });
       });
     });
 
