@@ -3954,7 +3954,8 @@
       var qv = String(t.value || '').trim();
       var box = t.closest('.sheet') || document;
       Array.prototype.forEach.call(box.querySelectorAll('.looselist .pick, .chips .chip'), function (el) {
-        var txt = (el.textContent || '');
+        var nmEl = el.querySelector('.pn');
+        var txt = nmEl ? nmEl.textContent : (el.textContent || '');
         el.style.display = (!qv || txt.indexOf(qv) !== -1) ? '' : 'none';
       });
       return;
