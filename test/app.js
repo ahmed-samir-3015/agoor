@@ -1033,7 +1033,7 @@
     return out;
   }
   /* قايمة اختيار مقسّمة بأسماء الأقسام والأطقم */
-  function optgroups(list, sel, byRole) {
+  function optgroups(list, sel, byRole, prefPlace) {
     var groups;
     if (byRole) {
       groups = [];
@@ -1046,6 +1046,15 @@
       var rest = list.filter(function (w) { return !used[w.id]; });
       if (rest.length) groups = groups.concat(groupWorkers(rest));
     } else groups = groupWorkers(list);
+    /* مجموعات القسم الحالي الأول، وبعدها مجموعة العامل المختار — عشان مايدورش عليه تحت */
+    var rank = function (g) {
+      if (prefPlace && g.place === prefPlace) return 0;
+      if (sel && g.workers.some(function (x) { return x.id === sel; })) return 1;
+      return 2;
+    };
+    groups = groups.map(function (g, i) { return { g: g, i: i, r: rank(g) }; })
+      .sort(function (a, b) { return (a.r - b.r) || (a.i - b.i); })
+      .map(function (x) { return x.g; });
     return groups.map(function (g) {
       return '<optgroup label="' + esc(g.title) + '">' + g.workers.map(function (w) {
         return '<option value="' + w.id + '"' + (w.id === sel ? ' selected' : '') + '>' + esc(w.name) + '</option>';
@@ -1068,7 +1077,7 @@
     return out;
   }
 
-  /* عمال القسم بس في قايمة الاختيار — ومعاهم أي حد متسجل بالفعل في السطر ده */
+  /* كل العمال في قايمة الاختيار — بتوع القسم الأول وبعدهم الباقي */
   /* مين في الطقم النهاردة: سطر اليوم بيسبق طقم العامل نفسه */
   function crewMenToday(cid) {
     var dd = DB.days[S.date] || {};
@@ -1087,12 +1096,13 @@
   }
 
   function workersFor(place, keepIds) {
+    /* كل العمال بيظهروا في القايمة — بتوع القسم الأول وبعدهم الباقي.
+       القسم نفسه بيفضل زي ما هو، والاختيار حر. */
     keepIds = keepIds || [];
     var all = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
-    var out = all.filter(function (w) {
-      return (w.defPlace || 'tile') === place || keepIds.indexOf(w.id) !== -1;
-    });
-    return out.length ? out : all.filter(function (w) { return w.payType !== 'monthly' && w.defPlace !== 'monthly'; });
+    var inSec = all.filter(function (w) { return (w.defPlace || 'tile') === place || keepIds.indexOf(w.id) !== -1; });
+    var rest = all.filter(function (w) { return inSec.indexOf(w) === -1; });
+    return inSec.concat(rest);
   }
 
   /* إجمالي أمتار الطقم — بيتحدّث لحظي مع أي رقم */
@@ -1218,7 +1228,7 @@
       '<button class="chip on" data-act="metres-worker">عامل — أمتاره لوحده</button>' +
       ((DB.settings.crews || []).length ? '<button class="chip" data-act="metres-crew">طقم — أمتار الطقم كله</button>' : '') +
       '</div></div>' +
-      '<label class="fl">العامل<select id="tw-worker">' + optgroups(list, wid, true) + '</select></label>' +
+      '<label class="fl">العامل<select id="tw-worker">' + optgroups(list, wid, true, 'tile') + '</select></label>' +
       '<div class="fl"><span class="lbl">القسم</span><div class="chips">' +
       ['tile', 'interlock', 'truck', 'daily'].map(function (p) {
         return '<button class="chip' + (p === 'tile' ? ' on' : '') + '" data-act="entry-place" data-v="' + p + '">' + PLACE[p] + '</button>';
@@ -1401,14 +1411,14 @@
     }
 
     var html = '<div class="sheet entry"><h2>' + (existing ? 'تعديل يومية العامل' : 'يومية عامل') + '</h2>' +
-      '<label class="fl">العامل<select id="e-worker">' + optgroups(list, wid, true) + '</select></label>';
+      '<label class="fl">العامل<select id="e-worker">' + optgroups(list, wid, true, place) + '</select></label>';
 
-    /* القسم ظاهر فوق: عشان يعرف ليه القايمة مفلترة، ويغيّره بلمسة */
+    /* القسم ظاهر فوق: بيفضل زي ما هو، ويغيّره بلمسة */
     html += '<div class="fl"><span class="lbl">القسم</span><div class="chips">' +
       ['tile', 'interlock', 'truck'].map(function (p) {
         return '<button class="chip' + (p === place ? ' on' : '') + '" data-act="entry-place" data-v="' + p + '">' + PLACE[p] + '</button>';
       }).join('') + '</div></div>' +
-      '<p class="note">القايمة فيها عمال ' + esc(PLACE[place] || 'القسم') + ' بس (' + list.length + ').</p>';
+      '<p class="note">القايمة فيها كل العمال (' + list.length + ') — بتوع ' + esc(PLACE[place] || 'القسم') + ' الأول.</p>';
 
     /* الخطوة ١: الرقم اللي بيتكتب كل يوم — وبس */
     if (place === 'interlock') {
