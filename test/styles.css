@@ -667,3 +667,10 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .wexp{display:flex;justify-content:space-between;gap:10px;padding:5px 10px;font-size:13px;color:#9a3b3b}
 .wnet{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:10px;background:#eaf7ef;color:#1f7a4d;font-size:13.5px;font-weight:800}
 .chips.places{flex-wrap:wrap}
+
+/* كل عامل في مربع خفيف منفصل — سهل للعين */
+.attrow2{border:1px solid #efe9f6;border-radius:14px;padding:8px 10px;margin:6px 0;background:#fff}
+.attcrew + .attrow2{margin-top:6px}
+.wline .wr{display:flex;align-items:center;gap:8px}
+.wline .chip.edit.ln{font-size:11px;padding:2px 8px;min-height:auto;opacity:.85}
+.attcrew .cmline{font-size:11.5px;color:var(--ink-soft);margin-inline-start:8px}
