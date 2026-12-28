@@ -624,3 +624,62 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .attno b{color:#4a3a08}
 .pattno{margin:6px 0 2px;padding:4px 6px;border:1px solid #d9c79a;border-radius:4px;font-size:10px;color:#4a3a08}
 @media print{ .pattno{border-color:#c9b78a} }
+
+/* يوم الطقم: تصنيع / تخليع بس / عامل من بره */
+.crewday{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px;padding:7px 8px;background:#f7f4fd;border:1px solid #e6dff5;border-radius:12px}
+.crewday .cdtag{font-size:11.5px;color:#6b5b85;background:#fff;border:1px solid #e6dff5;border-radius:8px;padding:3px 7px}
+.crewday .cdtag.ok{color:#215c21;border-color:#cfe6cf;background:#eef7ee}
+.crewday .cdtag.kh{color:#8a5a00;border-color:#efdcae;background:#fff7e6}
+.crewday .chip{width:auto;font-size:12px}
+.crewday .outchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;background:#fff;border:1px solid #e6dff5;border-radius:8px;padding:3px 7px}
+.crewday .outchip .del{font-size:11px;padding:0 4px}
+
+/* فرد الأرضية اللي بيخدم صانع: سطر تابع تحت سطر الصانع */
+.prow.floorrow{background:var(--green-soft);border-top:0;padding-right:22px}
+.prow.floorrow .nm{font-weight:600}
+.prow .autoflag{font-size:10.5px;color:var(--ink-soft);border:1px solid #ded6ea;border-radius:8px;padding:1px 5px;flex:0 0 auto}
+
+/* زرار سجل واحد للطقم */
+.crew-save{margin:8px 12px 12px;width:calc(100% - 24px)}
+.attcrew .cnm{flex:1}
+
+/* تحت كارت الطقم: عامل من بره (مرة واحدة) كحاجة ثانوية */
+.crewfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 12px 12px}
+.crewfoot .linkbtn{font-size:12px;color:var(--ink-soft);text-decoration:underline;padding:4px 2px}
+.looselist .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:14px 4px;border:0;border-top:1px solid #efe9f6;background:none;font:inherit;text-align:right}
+.looselist .pn{font-weight:700;font-size:15px}
+.looselist .pa{font-size:12.5px;color:var(--ink-soft)}
+
+/* سطر التخليع القابل للتعديل + قايمة العمال في شيت اليومية الحر */
+.arec .tagbtn{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:right;text-decoration:underline dotted}
+.addotherrow{padding:6px 12px 10px}
+.fdchips{max-height:190px;overflow:auto}
+
+/* سطور العامل تحت اسمه: السطور، وبعدهم الإجمالي، ولو عليه مصاريف الصافي */
+.wlines{margin:2px 0 4px}
+.wline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dashed #efe9f6;font-size:13px}
+.wline:last-of-type{border-bottom:0}
+.wline .wl{color:#3a2d4d}
+.wline .wa{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wline .wa.zero{color:#a99fba;font-weight:600}
+.wtot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px;padding:7px 10px;border-radius:10px;background:#f4f0fa;font-size:13.5px}
+.wtot b{font-weight:800;font-variant-numeric:tabular-nums}
+.wexp{display:flex;justify-content:space-between;gap:10px;padding:5px 10px;font-size:13px;color:#9a3b3b}
+.wnet{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:10px;background:#eaf7ef;color:#1f7a4d;font-size:13.5px;font-weight:800}
+.chips.places{flex-wrap:wrap}
+
+/* كل عامل في مربع خفيف منفصل — سهل للعين */
+.attrow2{border:1px solid #efe9f6;border-radius:14px;padding:8px 10px;margin:6px 0;background:#fff}
+.attcrew + .attrow2{margin-top:6px}
+.wline .wr{display:flex;align-items:center;gap:8px}
+.wline .chip.edit.ln{font-size:11px;padding:2px 8px;min-height:auto;opacity:.85}
+.attcrew .cmline{font-size:11.5px;color:var(--ink-soft);margin-inline-start:8px}
+.wline .linput{width:86px;text-align:center;border:1px solid #ded6ea;border-radius:9px;padding:5px 6px;font:700 13px system-ui;background:#faf7ff}
+.wline .lc{font-size:12px;color:var(--ink-soft)}
+
+/* تمييز العامل اللي اتلقط من خانة البحث */
+.attrow2.hl{box-shadow:0 0 0 2px #f0a52c inset;background:#fff8ea}
+
+/* خانة البحث في أول تبويب اليوم */
+.daysrch{margin:6px 0 12px}
+.daysrch input{width:100%;padding:14px 16px;border-radius:16px;border:1px solid #e2dcf0;background:#fff;font-family:inherit;font-size:15px}
