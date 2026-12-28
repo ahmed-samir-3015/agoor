@@ -627,7 +627,7 @@
         if (bd.dailyWages) dl.push({ label: 'يوميات', amount: -Number(bd.dailyWages), info: true });
         if (bd.outsideWages) dl.push({ label: 'ناس من طقم تاني', amount: -Number(bd.outsideWages), info: true });
         if (dExp) dl.push({ label: 'مصاريف خدها', amount: -dExp, edit: { act: 'edit-advance', w: x.id } });
-        dl.push({ label: 'الباقي ليه', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
+        dl.push({ label: 'الباقي ليه', amount: C.R(Number(shareN) - dExp), edit: { act: 'edit-share', w: x.id } });
       } else if (shareN) dl.push({ label: 'نصيب الطقم النهاردة', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
       var dTot = 0;
       dl.forEach(function (l0) { if (!l0.info) dTot += Number(l0.amount || 0); });
