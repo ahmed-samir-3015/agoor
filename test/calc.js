@@ -433,7 +433,7 @@
           row.tileDays++; row.days++;
           row.tileMetres = R(row.tileMetres + mm);
           row.tileAmt = R(row.tileAmt + mm * rate);
-          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: mm, rate: rate, amount: R(mm * rate) });
+          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: mm, rate: rate, amount: R(mm * rate), recId: rec.id });
         });
       });
 
@@ -449,7 +449,7 @@
         lrow.tileDays++; lrow.days++;
         lrow.tileMetres = R(lrow.tileMetres + lm);
         lrow.tileAmt = R(lrow.tileAmt + lm * lrate);
-        lines.tile.push({ date: dateStr, workerId: wid, name: lw.name, role: lrole, metres: lm, rate: lrate, amount: R(lm * lrate) });
+        lines.tile.push({ date: dateStr, workerId: wid, name: lw.name, role: lrole, metres: lm, rate: lrate, amount: R(lm * lrate), recId: le.recId || null });
       });
 
       /* فرد الأرضية اللي بيخدم صنايعة: أرقامه بتتكوّن لوحده من أمتار اللي بيخدمهم
@@ -530,7 +530,7 @@
           row.trips++; row.days++;
           row.truckAmt = R(row.truckAmt + share);
           var wn = ((db.workers || []).filter(function (x) { return x.id === wid; })[0] || {}).name || '';
-          lines.truck.push({ date: dateStr, workerId: wid, name: wn, kind: 'trip', men: ids.length, amount: share });
+          lines.truck.push({ date: dateStr, workerId: wid, name: wn, kind: 'trip', men: ids.length, amount: share, tripId: tr.id });
         });
       });
     });
