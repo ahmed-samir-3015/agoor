@@ -1196,7 +1196,7 @@
     var stages0 = useDraft ? (st.stages || {}) : ((rec && rec.stages) || {});
     var wages0 = (useDraft ? (st.wages || {}) : ((rec && rec.wages) || {}));
     var amounts0 = (useDraft ? (st.amounts || {}) : ((rec && rec.amounts) || {}));
-    var wageOn0 = (wages0[wid] && wages0[wid].on) ? wages0[wid].on : 'metres';
+    var wageOn0 = (st && st.wageOn) ? st.wageOn : ((wages0[wid] && wages0[wid].on) ? wages0[wid].on : 'metres');
     S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split, stages: stages0,
              wages: wages0, amounts: amounts0, wageOn: wageOn0,
              roleTouched: useDraft ? !!st.roleTouched : !!rec };
@@ -1220,7 +1220,7 @@
       '</div></div>' +
       bigNum('tw-metres', 'الأمتار', metres, 'م', 'سعر المتر: ' + fmt(rates.tile[role] || 0) + ' ج' + (servesTxt ? ' · ' + esc(w.name) + ' بياخد أمتار ' + esc(servesTxt) : '')) +
       ((role === 'gali' || role === 'taneem') ? (function () {
-        var onNow = (S.tw.wages && S.tw.wages[wid] && S.tw.wages[wid].on) ? S.tw.wages[wid].on : 'metres';
+        var onNow = S.tw.wageOn || 'metres';
         var amtNow = (S.tw.wages && S.tw.wages[wid] && S.tw.wages[wid].amount) ? S.tw.wages[wid].amount : '';
         return '<div class="fl"><span class="lbl">' + esc(w.name) + ' بيتحاسب إزاي النهاردة؟</span><div class="chips">' +
           [['metres', 'بأمتاره'], ['fixed', 'يومية رقم ثابت'], ['partner', 'يومية تتخصم من اللي معاه'], ['factory', 'يومية على المصنع']].map(function (o) {
