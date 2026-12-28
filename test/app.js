@@ -623,14 +623,14 @@
       var dExp = dayExpensesFor(x.id);
       if (shareN && (x.payType || '') === 'owner') {
         var bd = (S.crewBreak || {})[x.crewId] || {};
-        if (bd.total) dl.push({ label: 'إجمالي الطقم', amount: Number(bd.total) });
-        if (bd.dailyWages) dl.push({ label: 'يوميات', amount: -Number(bd.dailyWages) });
-        if (bd.outsideWages) dl.push({ label: 'ناس من طقم تاني', amount: -Number(bd.outsideWages) });
+        if (bd.total) dl.push({ label: 'إجمالي الطقم', amount: Number(bd.total), info: true });
+        if (bd.dailyWages) dl.push({ label: 'يوميات', amount: -Number(bd.dailyWages), info: true });
+        if (bd.outsideWages) dl.push({ label: 'ناس من طقم تاني', amount: -Number(bd.outsideWages), info: true });
         if (dExp) dl.push({ label: 'مصاريف خدها', amount: -dExp, edit: { act: 'edit-advance', w: x.id } });
         dl.push({ label: 'الباقي ليه', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
       } else if (shareN) dl.push({ label: 'نصيب الطقم النهاردة', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
       var dTot = 0;
-      dl.forEach(function (l0) { dTot += Number(l0.amount || 0); });
+      dl.forEach(function (l0) { if (!l0.info) dTot += Number(l0.amount || 0); });
       if (dExp && !(shareN && (x.payType || '') === 'owner')) dl.push({ label: 'مصاريف', amount: -dExp, neg: true, edit: { act: 'edit-advance', w: x.id } });
       if (dl.length) {
         /* كل سطور العامل النهاردة تحت اسمه، وبعدهم الإجمالي، ولو عليه مصاريف الصافي */
@@ -650,7 +650,8 @@
               '<span class="wr">' + (Number(l0.amount) ? '<b class="wa">' + fmt(l0.amount) + ' ج</b>' : '<span class="wa zero">—</span>') + edBtn + '</span></div>';
           }
         });
-        if (dl.length > 1 || dExp || shareN) h += '<div class="wtot"><span>الإجمالي</span><b>' + fmt(dTot) + ' ج</b></div>';
+        var ownerRow = (x.payType || '') === 'owner' && !!shareN;
+        if ((dl.length > 1 || dExp || shareN) && !ownerRow) h += '<div class="wtot"><span>الإجمالي</span><b>' + fmt(dTot) + ' ج</b></div>';
         if (dExp) {
           h += '<div class="wnet"><span>الصافي</span><b>' + fmt(C.R(dTot - dExp)) + ' ج</b></div>';
         }
