@@ -567,12 +567,12 @@
       (wkA.lines.truck || []).forEach(function (l) {
         if (l.date !== S.date || l.workerId !== wid) return;
         if (l.kind === 'trip') out.push({ label: 'نقلة عربية' + (Number(l.men) > 1 ? ' (÷ ' + l.men + ')' : ''), amount: Number(l.amount || 0), edit: l.tripId ? { act: 'edit-trip', id: l.tripId } : null });
-        else out.push({ label: 'عربية · يومية', amount: Number(l.amount || 0), edit: { act: 'edit-entry', id: wid } });
+        else out.push({ label: 'عربية · يومية', amount: Number(l.amount || 0), inline: { kind: 'truckday', w: wid } });
       });
       (wkA.lines.daily || []).forEach(function (l) {
         if (l.date !== S.date || l.workerId !== wid) return;
         var eD = (d.entries || {})[wid] || {};
-        out.push({ label: 'يومية حر' + (eD.note ? ' · ' + eD.note : ''), amount: Number(l.amount || 0), edit: { act: 'edit-entry', id: wid } });
+        out.push({ label: 'يومية حر' + (eD.note ? ' · ' + eD.note : ''), amount: Number(l.amount || 0), inline: { kind: 'daily', w: wid } });
       });
       var e0 = (d.entries || {})[wid];
       if (e0 && e0.more && e0.more.length) {
@@ -642,8 +642,13 @@
               (l0.edit.id ? ' data-id="' + l0.edit.id + '"' : '') +
               (l0.edit.w ? ' data-w="' + l0.edit.w + '"' : '') + '>تعديل</button>';
           }
-          h += '<div class="wline"><span class="wl">' + esc(l0.label) + '</span>' +
-            '<span class="wr">' + (Number(l0.amount) ? '<b class="wa">' + fmt(l0.amount) + ' ج</b>' : '<span class="wa zero">—</span>') + edBtn + '</span></div>';
+          if (l0.inline) {
+            h += '<div class="wline"><span class="wl">' + esc(l0.label) + '</span>' +
+              '<span class="wr"><input class="linput" type="number" inputmode="decimal" data-act="line-amount" data-kind="' + l0.inline.kind + '" data-w="' + l0.inline.w + '" value="' + num(l0.amount) + '"><span class="lc">ج</span></span></div>';
+          } else {
+            h += '<div class="wline"><span class="wl">' + esc(l0.label) + '</span>' +
+              '<span class="wr">' + (Number(l0.amount) ? '<b class="wa">' + fmt(l0.amount) + ' ج</b>' : '<span class="wa zero">—</span>') + edBtn + '</span></div>';
+          }
         });
         if (dl.length > 1 || dExp || shareN) h += '<div class="wtot"><span>الإجمالي</span><b>' + fmt(dTot) + ' ج</b></div>';
         if (dExp) {
@@ -1135,7 +1140,7 @@
       }).join('') + '</div></div>' +
       '<p class="note">فلوس النقلة بتتقسم على اللي نزّلوا. لو مفيش حد متحدد، السواق هو اللي نزّل وبياخدها. السواق نفسه بياخد يوميته.</p>' +
       '<div class="sheet-actions"><button class="btn danger" data-act="del-trip" data-id="' + tr.id + '">حذف</button>' +
-      '<button class="btn" data-act="close">تمام</button></div></div>';
+      '<button class="btn primary" data-act="trip-done" data-id="' + tr.id + '">تمام</button></div></div>';
     openModal(html);
   }
 
@@ -3487,6 +3492,19 @@
         coD.entries[coW] = coE;
         save(); closeModal(); render(); break;
       }
+      case 'trip-done': {
+        var tdId = t.dataset.id;
+        var tdTr = (d.trips || []).filter(function (x) { return x.id === tdId; })[0];
+        if (!tdTr) { closeModal(); break; }
+        if (!tdTr.driverId) {
+          alert('حدّد السواق الأول — مفيش نقلة من غير سواق.');
+          return;
+        }
+        d.attendance = d.attendance || {};
+        d.attendance[tdTr.driverId] = 'present';
+        (tdTr.workerIds || []).forEach(function (x2) { d.attendance[x2] = 'present'; });
+        save(); closeModal(); render(); break;
+      }
       case 'edit-advance': openAdvanceEdit(t.dataset.w); break;
       case 'adv-save': {
         var aw = t.dataset.w;
@@ -4152,6 +4170,16 @@
       var dC = dayData(S.date, true);
       dC.trips.forEach(function (tr) { if (tr.id === t.dataset.id) tr.count = Math.max(1, Number(t.value || 1)); });
       save(); render();
+    }
+    else if (act === 'line-amount') {
+      var ddL = dayData(S.date, true);
+      ddL.entries = ddL.entries || {};
+      var wL = t.dataset.w, vL = Number(t.value || 0);
+      if (ddL.entries[wL]) {
+        if (t.dataset.kind === 'daily') ddL.entries[wL].rate = vL;
+        else if (t.dataset.kind === 'truckday') ddL.entries[wL].rate = vL;
+        save(); render();
+      }
     }
     else if (act === 'trip-amount') {
       var d = dayData(S.date, true);
