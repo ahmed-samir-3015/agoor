@@ -652,7 +652,7 @@
         });
         var ownerRow = (x.payType || '') === 'owner' && !!shareN;
         if ((dl.length > 1 || dExp || shareN) && !ownerRow) h += '<div class="wtot"><span>الإجمالي</span><b>' + fmt(dTot) + ' ج</b></div>';
-        if (dExp) {
+        if (dExp && !ownerRow) {
           h += '<div class="wnet"><span>الصافي</span><b>' + fmt(C.R(dTot - dExp)) + ' ج</b></div>';
         }
         h += '</div>';
