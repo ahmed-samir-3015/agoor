@@ -4,8 +4,8 @@
 
   var C = window.Calc;
   var DEMO = /(\?|&)demo=1/.test(location.search);
-  var KEY = DEMO ? 'agoor_demo_v2' : 'agoor_v2';
-  var OLDKEY = DEMO ? 'agoor_demo_v1' : 'agoor_v1';
+  var KEY = window.AGOOR_KEY || (DEMO ? 'agoor_demo_v2' : 'agoor_v2');
+  var OLDKEY = window.AGOOR_OLDKEY || (DEMO ? 'agoor_demo_v1' : 'agoor_v1');
 
   var TILE_ROLES = [
     { id: 'bresta', name: 'بريستا' },
