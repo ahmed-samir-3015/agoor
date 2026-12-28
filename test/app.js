@@ -4,8 +4,8 @@
 
   var C = window.Calc;
   var DEMO = /(\?|&)demo=1/.test(location.search);
-  var KEY = window.AGOOR_KEY || (DEMO ? 'agoor_demo_v2' : 'agoor_v2');
-  var OLDKEY = window.AGOOR_OLDKEY || (DEMO ? 'agoor_demo_v1' : 'agoor_v1');
+  var KEY = DEMO ? (window.AGOOR_DEMOKEY || 'agoor_demo_v2') : (window.AGOOR_KEY || 'agoor_v2');
+  var OLDKEY = DEMO ? (window.AGOOR_DEMOOLDKEY || 'agoor_demo_v1') : (window.AGOOR_OLDKEY || 'agoor_v1');
 
   var TILE_ROLES = [
     { id: 'bresta', name: 'بريستا' },
@@ -562,17 +562,17 @@
         } else {
           lbl = (ROLE_NAME[l.role] || l.role) + ' · ' + fmt(l.metres) + 'م × ' + fmt(l.rate);
         }
-        out.push({ label: lbl, amount: Number(l.amount || 0) });
+        out.push({ label: lbl, amount: Number(l.amount || 0), edit: l.recId ? { act: 'edit-tilework', id: l.recId } : null });
       });
       (wkA.lines.truck || []).forEach(function (l) {
         if (l.date !== S.date || l.workerId !== wid) return;
-        if (l.kind === 'trip') out.push({ label: 'نقلة عربية' + (Number(l.men) > 1 ? ' (÷ ' + l.men + ')' : ''), amount: Number(l.amount || 0) });
-        else out.push({ label: 'عربية · يومية', amount: Number(l.amount || 0) });
+        if (l.kind === 'trip') out.push({ label: 'نقلة عربية' + (Number(l.men) > 1 ? ' (÷ ' + l.men + ')' : ''), amount: Number(l.amount || 0), edit: l.tripId ? { act: 'edit-trip', id: l.tripId } : null });
+        else out.push({ label: 'عربية · يومية', amount: Number(l.amount || 0), edit: { act: 'edit-entry', id: wid } });
       });
       (wkA.lines.daily || []).forEach(function (l) {
         if (l.date !== S.date || l.workerId !== wid) return;
         var eD = (d.entries || {})[wid] || {};
-        out.push({ label: 'يومية حر' + (eD.note ? ' · ' + eD.note : ''), amount: Number(l.amount || 0) });
+        out.push({ label: 'يومية حر' + (eD.note ? ' · ' + eD.note : ''), amount: Number(l.amount || 0), edit: { act: 'edit-entry', id: wid } });
       });
       var e0 = (d.entries || {})[wid];
       if (e0 && e0.more && e0.more.length) {
@@ -595,10 +595,10 @@
         var cc0 = crewById(e0.crewId || w0.crewId);
         if (e0.takhlee) {
           var rk0 = (e0.rate === null || e0.rate === undefined || e0.rate === '') ? Number(w0.rate || 0) : Number(e0.rate);
-          out.push({ label: (simple ? 'تخليع' : ('تخليع' + (cc0 ? ' · ' + cc0.name : ''))), amount: rk0 });
+          out.push({ label: (simple ? 'تخليع' : ('تخليع' + (cc0 ? ' · ' + cc0.name : ''))), amount: rk0, edit: { act: 'edit-takhlee', w: wid } });
         } else if ((w0.payType || '') === 'daily') {
           var dw0 = (e0.rate === null || e0.rate === undefined || e0.rate === '') ? C.crewWage(DB, w0, ws) : Number(e0.rate);
-          out.push({ label: (simple ? 'يومية' : ('يومية إنترلوك' + (cc0 ? ' · ' + cc0.name : ''))), amount: dw0 });
+          out.push({ label: (simple ? 'يومية' : ('يومية إنترلوك' + (cc0 ? ' · ' + cc0.name : ''))), amount: dw0, edit: { act: 'edit-entry', id: wid } });
         } else if (e0.crewId && cc0 && (w0.defPlace || 'tile') !== 'interlock') {
           out.push({ label: 'مع ' + cc0.name, amount: 0 });
         }
@@ -620,21 +620,34 @@
         '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
       var eNow = (d.entries || {})[x.id];
       var dl = dayLinesFor(x.id, simple);
-      if (shareN) dl.push({ label: ((x.payType || '') === 'owner' ? 'الباقي ليه' : 'نصيب الطقم النهاردة'), amount: Number(shareN) });
       var dExp = dayExpensesFor(x.id);
+      if (shareN && (x.payType || '') === 'owner') {
+        var bd = (S.crewBreak || {})[x.crewId] || {};
+        if (bd.total) dl.push({ label: 'إجمالي الطقم', amount: Number(bd.total) });
+        if (bd.dailyWages) dl.push({ label: 'يوميات', amount: -Number(bd.dailyWages) });
+        if (bd.outsideWages) dl.push({ label: 'ناس من طقم تاني', amount: -Number(bd.outsideWages) });
+        if (dExp) dl.push({ label: 'مصاريف خدها', amount: -dExp, edit: { act: 'edit-advance', w: x.id } });
+        dl.push({ label: 'الباقي ليه', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
+      } else if (shareN) dl.push({ label: 'نصيب الطقم النهاردة', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
       var dTot = 0;
       dl.forEach(function (l0) { dTot += Number(l0.amount || 0); });
+      if (dExp && !(shareN && (x.payType || '') === 'owner')) dl.push({ label: 'مصاريف', amount: -dExp, neg: true, edit: { act: 'edit-advance', w: x.id } });
       if (dl.length) {
         /* كل سطور العامل النهاردة تحت اسمه، وبعدهم الإجمالي، ولو عليه مصاريف الصافي */
         h += '<div class="wlines">';
         dl.forEach(function (l0) {
+          var edBtn = '';
+          if (l0.edit) {
+            edBtn = '<button class="chip edit ln" data-act="' + l0.edit.act + '"' +
+              (l0.edit.id ? ' data-id="' + l0.edit.id + '"' : '') +
+              (l0.edit.w ? ' data-w="' + l0.edit.w + '"' : '') + '>تعديل</button>';
+          }
           h += '<div class="wline"><span class="wl">' + esc(l0.label) + '</span>' +
-            (Number(l0.amount) ? '<b class="wa">' + fmt(l0.amount) + ' ج</b>' : '<span class="wa zero">—</span>') + '</div>';
+            '<span class="wr">' + (Number(l0.amount) ? '<b class="wa">' + fmt(l0.amount) + ' ج</b>' : '<span class="wa zero">—</span>') + edBtn + '</span></div>';
         });
         if (dl.length > 1 || dExp || shareN) h += '<div class="wtot"><span>الإجمالي</span><b>' + fmt(dTot) + ' ج</b></div>';
         if (dExp) {
-          h += '<div class="wexp"><span>مصاريف</span><b>− ' + fmt(dExp) + ' ج</b></div>' +
-            '<div class="wnet"><span>الصافي</span><b>' + fmt(C.R(dTot - dExp)) + ' ج</b></div>';
+          h += '<div class="wnet"><span>الصافي</span><b>' + fmt(C.R(dTot - dExp)) + ' ج</b></div>';
         }
         h += '</div>';
         if (!simple || (eNow && eNow.takhlee)) {
@@ -696,6 +709,7 @@
     if (interWA.length) {
       html += attGrp('مصنع الانترلوك');
       var dcsAll = dayCrewSplit() || {};
+      S.crewBreak = dcsAll;
       (DB.settings.crews || []).forEach(function (c) {
         var cShare = (dcsAll[c.id] || {}).byId || {};
         var mem = crewMenToday(c.id);
@@ -704,7 +718,10 @@
         var prodC = Object.keys(cmC).some(function (k) { return Number(cmC[k]) > 0; });
         var khC = mem.filter(function (x) { var e0 = (d.entries || {})[x.id]; return e0 && e0.takhlee; }).length;
         var outsC = (DB.oneoffs || []).filter(function (o) { return o.date === S.date && o.crewId === c.id; });
-        html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span></div>';
+        var cmShow = (d.crewMetres || {})[c.id] || {};
+        var prodNames = (c.products && c.products.length) ? c.products : [{ id: 'p1', name: 'إنترلوك' }];
+        var mTxt = prodNames.map(function (pr) { return pr.name + ' ' + fmt(Number(cmShow[pr.id] || 0)) + ' م'; }).join(' · ');
+        html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span><span class="cmline">' + esc(mTxt) + '</span></div>';
         mem.forEach(function (x) {
           /* اللي قسمه مش الإنترلوك بيظهر تحت اسمه في قسمه هو — مش هنا كمان */
           if ((x.defPlace || 'tile') !== 'interlock') return;
@@ -2805,6 +2822,7 @@
       var byId = {};
       (c.shareLines || []).forEach(function (l) { byId[l.id] = Number(l.share || 0); });
       out[cid] = { byId: byId, total: Number(c.total || 0), remainder: Number(c.remainder || 0),
+        outsideWages: Number(c.outsideWages || 0), dailyWages: Number(c.dailyWages || 0),
         ownerId: c.ownerId, ownerTake: Number(c.ownerTake || 0), dailyWages: Number(c.dailyWages || 0),
         outsideWages: Number(c.outsideWages || 0), metres: Number(c.metres || 0) };
       /* المسؤول بياخد الباقي: نصيبه لو الكود حسبه، وإلا الباقي بعد نصايب المشاركين */
@@ -2917,6 +2935,33 @@
     dd.trips.push(tr);
     save(); closeModal(); render();
     openTripSheet(tr.id);
+  }
+
+  function openAdvanceEdit(wid) {
+    var w = workerById(wid) || {};
+    var list = (DB.advances || []).filter(function (a) { return a.date === S.date && a.workerId === wid; });
+    if (!list.length) { alert('مفيش مصاريف على ' + (w.name || 'العامل') + ' النهاردة.'); return; }
+    var sum = list.reduce(function (x, a) { return x + Number(a.amount || 0); }, 0);
+    openModal('<div class="sheet"><h2>مصاريف ' + esc(w.name || '') + '</h2>' +
+      '<p class="note">اللي خده النهاردة: ' + money(sum) + '. عدّل المبلغ أو اشيله خالص.</p>' +
+      '<label class="fl">المبلغ<input id="adv-amount" type="number" inputmode="decimal" value="' + num(sum) + '"></label>' +
+      '<div class="sheet-actions"><button class="btn danger" data-act="adv-del" data-w="' + wid + '">شيل المصاريف</button>' +
+      '<button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="adv-save" data-w="' + wid + '">حفظ</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('adv-amount'); if (el) { el.focus(); el.select && el.select(); } }, 60);
+  }
+
+  function openShareEdit(wid) {
+    var w = workerById(wid) || {};
+    var crews = (DB.settings.crews || []).filter(function (c) { return c.id === (w.crewId || ''); });
+    var cur = (DB.overrides || {})[wid];
+    openModal('<div class="sheet"><h2>نصيب ' + esc(w.name || '') + ' في الطقم</h2>' +
+      '<p class="note">اكتب نصيبه بالجنيه بالظبط زي ما تحب. لو مسحت الرقم بيرجع لحساب الطقم لوحده.</p>' +
+      '<label class="fl">النصيب بالجنيه<input id="sh-amount" type="number" inputmode="decimal" value="' + (cur === undefined || cur === null || cur === '' ? '' : num(cur)) + '" placeholder="فاضي = حساب الطقم"></label>' +
+      '<div class="sheet-actions"><button class="btn danger" data-act="sh-clear" data-w="' + wid + '">رجّع لحساب الطقم</button>' +
+      '<button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="sh-save" data-w="' + wid + '">حفظ</button></div></div>');
+    setTimeout(function () { var el = document.getElementById('sh-amount'); if (el) el.focus(); }, 60);
   }
 
   function openOneoffForm() {
@@ -3440,6 +3485,42 @@
         delete coE.takhlee;
         if (coWW.payType === 'daily') coE.rate = C.crewWage(DB, coWW, weekOfDate());
         coD.entries[coW] = coE;
+        save(); closeModal(); render(); break;
+      }
+      case 'edit-advance': openAdvanceEdit(t.dataset.w); break;
+      case 'adv-save': {
+        var aw = t.dataset.w;
+        var av = Number((document.getElementById('adv-amount') || {}).value || 0);
+        var alist = (DB.advances || []).filter(function (a) { return a.date === S.date && a.workerId === aw; });
+        if (!av || av <= 0) { alert('اكتب المبلغ'); return; }
+        if (alist.length) {
+          alist[0].amount = av;
+          for (var ai = 1; ai < alist.length; ai++) alist[ai].amount = 0;
+          DB.advances = (DB.advances || []).filter(function (a) { return !(a.date === S.date && a.workerId === aw && !Number(a.amount)); });
+        } else {
+          DB.advances = DB.advances || [];
+          DB.advances.push({ id: uid('a'), workerId: aw, date: S.date, amount: av, sec: (workerById(aw) || {}).defPlace || 'tile' });
+        }
+        save(); closeModal(); render(); break;
+      }
+      case 'adv-del': {
+        var dw2 = t.dataset.w;
+        DB.advances = (DB.advances || []).filter(function (a) { return !(a.date === S.date && a.workerId === dw2); });
+        save(); closeModal(); render(); break;
+      }
+      case 'edit-share': openShareEdit(t.dataset.w); break;
+      case 'sh-save': {
+        var sw = t.dataset.w;
+        var sv = (document.getElementById('sh-amount') || {}).value;
+        DB.overrides = DB.overrides || {};
+        if (sv === '' || sv === null || sv === undefined) delete DB.overrides[sw];
+        else DB.overrides[sw] = Number(sv);
+        save(); closeModal(); render(); break;
+      }
+      case 'sh-clear': {
+        var cw2 = t.dataset.w;
+        DB.overrides = DB.overrides || {};
+        delete DB.overrides[cw2];
         save(); closeModal(); render(); break;
       }
       case 'add-other': openAddOtherSheet(t.dataset.c || null); break;
