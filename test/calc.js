@@ -454,6 +454,7 @@
         var helpers = tileHelpers(ids, byIdDay);
         var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
         var shares = (rec.split === 'full') ? null : splitEven(m, sharers.length);
+        var parts = [];
         ids.forEach(function (wid) {
           var w = byIdDay[wid];
           var row = rows[wid];
@@ -461,16 +462,41 @@
           var isHelper = helpers.indexOf(wid) !== -1;
           /* لما اتنين أو أكتر يتقاسموا نفس الأمتار، كل واحد بيتحسب بمرحلته هو (جلي/تنعيم).
              لو على السطر واحد بس، مرحلة السطر هي اللي بتحكم زي الأول. */
-          /* مرحلة كل واحد على السطر (جلي/تنعيم) لو متسجلة لليوم ده، وإلا مرحلة السطر */
           var ownStage = (rec.stages && rec.stages[wid]) ? rec.stages[wid] : null;
           var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
           role = payRole(role);          /* المقشطة: المرحلة هي اللي بتحدد السعر */
           var rate = rateFor(w, rates, role, weekStart);
           var mm = isHelper ? m : (shares ? shares[sharers.indexOf(wid)] : m);
-          row.tileDays++; row.days++;
-          row.tileMetres = R(row.tileMetres + mm);
-          row.tileAmt = R(row.tileAmt + mm * rate);
-          lines.tile.push({ date: dateStr, workerId: wid, name: w.name, role: role, metres: mm, rate: rate, amount: R(mm * rate), recId: rec.id });
+          var wage = (rec.wages || {})[wid] || null;
+          var amt = R(mm * rate);
+          /* يومية على السطر بدل الأمتار: رقم ثابت / على اللي شغال معاه / على المصنع */
+          if (wage && Number(wage.amount) > 0 && wage.on !== 'metres') amt = R(Number(wage.amount));
+          /* تعديل يدوي للمبلغ النهائي للسطر */
+          var ovA = (rec.amounts || {})[wid];
+          var manual = false;
+          if (ovA !== undefined && ovA !== null && ovA !== '') { amt = R(Number(ovA)); manual = true; }
+          parts.push({ wid: wid, w: w, row: row, role: role, rate: rate, mm: mm, amount: amt,
+                       wage: wage, manual: manual });
+        });
+        /* اليومية اللي بتتخصم من اللي شغال معاه */
+        parts.forEach(function (p0) {
+          if (!p0.wage || p0.wage.on !== 'partner') return;
+          var others = parts.filter(function (q) { return q.wid !== p0.wid && !(q.wage && Number(q.wage.amount) > 0); });
+          if (!others.length) return;
+          var tot = others.reduce(function (a, q) { return R(a + q.amount); }, 0);
+          var wg = R(Number(p0.wage.amount));
+          others.forEach(function (q) {
+            var cut = tot > 0 ? R(wg * q.amount / tot) : R(wg / others.length);
+            q.amount = R(q.amount - cut);
+          });
+        });
+        parts.forEach(function (p0) {
+          p0.row.tileDays++; p0.row.days++;
+          p0.row.tileMetres = R(p0.row.tileMetres + p0.mm);
+          p0.row.tileAmt = R(p0.row.tileAmt + p0.amount);
+          lines.tile.push({ date: dateStr, workerId: p0.wid, name: p0.w.name, role: p0.role, metres: p0.mm, rate: p0.rate,
+            amount: p0.amount, recId: rec.id, manual: p0.manual,
+            wage: (p0.wage && Number(p0.wage.amount) > 0) ? { amount: R(Number(p0.wage.amount)), on: p0.wage.on } : null });
         });
       });
 
@@ -559,6 +585,19 @@
         /* السواق لوحده ومفيش عامل نزّل معاه: هو اللي نزّل، فلوس التنزيل له */
         if (!ids.length && tr.driverId && rows[tr.driverId]) ids = [tr.driverId];
         if (!ids.length) return;
+        /* يومية السواق بتتحسب مع النقلة نفسها تحت اسمه */
+        var drvW = tr.driverId ? byIdDay[tr.driverId] : null;
+        if (drvW && rows[tr.driverId]) {
+          var dEnt = (d.entries || {})[tr.driverId];
+          var hasDailyLine = dEnt && dEnt.place === 'truck' && dEnt.pay !== 'trip';
+          if (!hasDailyLine && (drvW.payType || 'daily') !== 'trip') {
+            var drate2 = rateFor(drvW, rates, 'driver', weekStart);
+            rows[tr.driverId].truckAmt = R(rows[tr.driverId].truckAmt + drate2);
+            rows[tr.driverId].truckDays++;
+            rows[tr.driverId].days++;
+            lines.truck.push({ date: dateStr, workerId: tr.driverId, name: drvW.name, kind: 'daily', rate: drate2, days: 1, amount: drate2, auto: true });
+          }
+        }
         var tripShares = splitEven(Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)), ids.length);
         ids.forEach(function (wid, ti) {
           var row = rows[wid];
@@ -764,7 +803,12 @@
         } else if (type === 'covered') {
           c.coveredLines.push({ id: w.id, name: w.name, days: dc[w.id] || 0 });
         } else if (type === 'owner' && w.id === c.ownerId) {
-          /* المسؤول بياخد الباقي — مش بيتحسب له نصيب هنا */
+          /* المسؤول مشارك في طقمه افتراضيًا: ليه نصيب زي الباقي، ويتشال بالزرار لو حب */
+          if (present) {
+            c.shareLines.push({ id: w.id, name: w.name, present: true, type: 'owner',
+              shareType: 'pct', shareValue: '', hasShare: false, share: 0, custom: false, owner: true,
+              days: row ? row.interDays : 0 });
+          }
         } else {
           var hasShare = !(w.shareValue === null || w.shareValue === undefined || w.shareValue === '');
           c.shareLines.push({ id: w.id, name: w.name, present: present, type: 'share',
