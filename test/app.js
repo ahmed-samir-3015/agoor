@@ -3023,7 +3023,7 @@
         var nmEl2 = document.getElementById('fd-name');
         var amEl2 = document.getElementById('fd-amount');
         if (nmEl2) nmEl2.value = fw ? fw.name : '';
-        if (amEl2) amEl2.value = Number(t.dataset.v || 0) || '';
+        if (amEl2) amEl2.value = Number(t.dataset.v || 0) || Number(DB.settings.freeDayRate || 0) || 300;
         break;
       }
       case 'save-freeday': {
