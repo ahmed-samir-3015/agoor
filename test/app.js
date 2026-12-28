@@ -425,6 +425,12 @@
       if (e.place === 'interlock' && w.payType === 'daily') todayTotal += C.crewWage(DB, w, ws);
       else if (e.place === 'truck' && truckPayMode(e, w) !== 'trip') todayTotal += C.rateFor(w, rates, 'driver', ws);
       else if (e.place === 'daily') todayTotal += Number(e.rate || 0) || C.freeDayRateOf(DB, w, ws);
+      (e.more || []).forEach(function (m) {
+        if (!m || !m.place) return;
+        if (m.place === 'interlock' && w.payType === 'daily') todayTotal += (m.rate === undefined || m.rate === null || m.rate === '') ? C.crewWage(DB, w, ws) : Number(m.rate);
+        else if (m.place === 'truck') todayTotal += C.rateFor(w, rates, 'driver', ws);
+        else if (m.place === 'daily') todayTotal += (m.rate === undefined || m.rate === null || m.rate === '') ? C.freeDayRateOf(DB, w, ws) : Number(m.rate);
+      });
     });
     trips.forEach(function (tr) { todayTotal += Number(tr.amount || 0) * Math.max(1, Number(tr.count || 1)); });
     /* أمتار الأطقم + عمال اليوم الواحد + يوميات الشهري: جزء من رقم اليوم زي ما بيظهروا في السجل */
@@ -536,6 +542,22 @@
         out.push({ label: 'يومية حر' + (eD.note ? ' · ' + eD.note : ''), amount: Number(l.amount || 0) });
       });
       var e0 = (d.entries || {})[wid];
+      if (e0 && e0.more && e0.more.length) {
+        e0.more.forEach(function (m0) {
+          if (!m0 || !m0.place) return;
+          var ccM = m0.crewId ? crewById(m0.crewId) : null;
+          if (m0.place === 'interlock') {
+            if (m0.takhlee) out.push({ label: (simple ? 'تخليع' : ('تخليع' + (ccM ? ' · ' + ccM.name : ''))), amount: Number(m0.rate || 0) });
+            else if ((w0.payType || '') === 'daily') out.push({ label: (simple ? 'يومية' : ('يومية إنترلوك' + (ccM ? ' · ' + ccM.name : ''))), amount: (m0.rate === undefined || m0.rate === null || m0.rate === '') ? C.crewWage(DB, w0, ws) : Number(m0.rate) });
+            else out.push({ label: 'مع ' + (ccM ? ccM.name : 'طقم'), amount: 0 });
+          } else if (m0.place === 'truck') {
+            out.push({ label: 'عربية · يومية', amount: C.rateFor(w0, rates, 'driver', ws) });
+          } else if (m0.place === 'daily') {
+            var fAmt = (m0.rate === undefined || m0.rate === null || m0.rate === '') ? C.freeDayRateOf(DB, w0, ws) : Number(m0.rate);
+            out.push({ label: 'يومية حر' + (m0.note ? ' · ' + m0.note : ''), amount: fAmt });
+          }
+        });
+      }
       if (e0 && e0.place === 'interlock') {
         var cc0 = crewById(e0.crewId || w0.crewId);
         if (e0.takhlee) {
@@ -961,10 +983,14 @@
     var dd = DB.days[S.date] || {};
     var ents = dd.entries || {};
     return activeWorkers().filter(function (x) {
-      if ((x.defPlace || 'tile') !== 'interlock') return false;
       var e = ents[x.id];
-      if (e && e.place === 'interlock' && e.crewId) return e.crewId === cid;
-      if (e && e.place && e.place !== 'interlock') return false;
+      if (e) {
+        if (e.place === 'interlock' && e.crewId) return e.crewId === cid;
+        var m = (e.more || []).filter(function (z) { return z && z.place === 'interlock'; })[0];
+        if (m) return (m.crewId || x.crewId) === cid;
+        if (e.place && e.place !== 'interlock') return false;
+      }
+      if ((x.defPlace || 'tile') !== 'interlock') return false;
       return x.crewId === cid;
     }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
   }
@@ -2669,6 +2695,53 @@
   }
 
   /* ---------- ضيف من قسم تاني: العامل ← المكان اللي اشتغل فيه ← التفاصيل ---------- */
+  /* سطر شغل جديد للعامل في اليوم: لو نفس المكان ونفس الشغل بيتحدّث، غير كده بيتضاف سطر تاني */
+  function addPlaceLine(wid, line) {
+    var dd = dayData(S.date, true);
+    dd.attendance = dd.attendance || {};
+    dd.attendance[wid] = 'present';
+    dd.entries = dd.entries || {};
+    var e = dd.entries[wid];
+    function samePlace(x, y) {
+      if (!x || !y) return false;
+      if (x.place !== y.place) return false;
+      if (x.place === 'interlock') return (x.crewId || null) === (y.crewId || null);
+      return true;
+    }
+    if (!e || !e.place) {
+      var fresh = { place: line.place };
+      if (line.crewId) fresh.crewId = line.crewId;
+      if (line.rate !== undefined && line.rate !== null) fresh.rate = line.rate;
+      if (line.pay) fresh.pay = line.pay;
+      if (line.note) fresh.note = line.note;
+      if (line.takhlee) fresh.takhlee = true;
+      dd.entries[wid] = fresh;
+      return fresh;
+    }
+    if (samePlace(e, line)) {
+      if (line.rate !== undefined && line.rate !== null) e.rate = line.rate;
+      if (line.note) e.note = line.note;
+      if (line.pay) e.pay = line.pay;
+      return e;
+    }
+    e.more = e.more || [];
+    var ex = null;
+    e.more.forEach(function (m) { if (!ex && samePlace(m, line)) ex = m; });
+    if (ex) {
+      if (line.rate !== undefined && line.rate !== null) ex.rate = line.rate;
+      if (line.note) ex.note = line.note;
+      return ex;
+    }
+    var add = { place: line.place };
+    if (line.crewId) add.crewId = line.crewId;
+    if (line.rate !== undefined && line.rate !== null) add.rate = line.rate;
+    if (line.pay) add.pay = line.pay;
+    if (line.note) add.note = line.note;
+    if (line.takhlee) add.takhlee = true;
+    e.more.push(add);
+    return add;
+  }
+
   function otherPlaces() {
     return [['tile', 'بلاط'], ['mokashta', 'مقشطة'], ['interlock', 'إنترلوك'], ['truck', 'عربية'], ['daily', 'يومية حر']];
   }
@@ -2747,16 +2820,9 @@
   function applyCrewDay(wid, cid) {
     var w = workerById(wid), cc = crewById(cid);
     if (!w || !cc) return;
-    var dd = dayData(S.date, true);
-    dd.attendance = dd.attendance || {};
-    dd.attendance[wid] = 'present';
-    dd.entries = dd.entries || {};
-    var e = dd.entries[wid] || {};
-    e.place = 'interlock';
-    e.crewId = cid;
-    delete e.takhlee;
-    if (w.payType === 'daily') e.rate = C.crewWage(DB, w, weekOfDate());
-    dd.entries[wid] = e;
+    var line = { place: 'interlock', crewId: cid };
+    if (w.payType === 'daily') line.rate = C.crewWage(DB, w, weekOfDate());
+    addPlaceLine(wid, line);
     S.flash = 'اتسجل ' + w.name + ' على ' + cc.name + ' ✓';
     save(); closeModal(); render();
   }
@@ -3032,12 +3098,7 @@
         var noteFD = ((document.getElementById('fd-note') || {}).value || '').trim();
         if (!amtFD || amtFD <= 0) { alert('اكتب المبلغ'); return; }
         if (S.freeW && workerById(S.freeW)) {
-          var dFD = dayData(S.date, true);
-          dFD.attendance = dFD.attendance || {};
-          dFD.attendance[S.freeW] = 'present';
-          dFD.entries = dFD.entries || {};
-          dFD.entries[S.freeW] = { place: 'daily', rate: amtFD };
-          if (noteFD) dFD.entries[S.freeW].note = noteFD;
+          addPlaceLine(S.freeW, { place: 'daily', rate: amtFD, note: noteFD || '' });
           S.freeW = null;
           save(); closeModal(); render(); return;
         }
@@ -3307,7 +3368,6 @@
       case 'add-other-crew': {
         var acW = workerById(t.dataset.w), acC = crewById(t.dataset.c);
         if (!acW || !acC) break;
-        if (otherConflict(acW.id, 'interlock', acC.name)) { S.otherApply.cid = acC.id; break; }
         applyCrewDay(acW.id, acC.id);
         break;
       }
@@ -3333,8 +3393,6 @@
               '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button></div></div>');
             break;
           }
-          var ccP = crewById(pickC);
-          if (otherConflict(apW.id, 'interlock', ccP ? ccP.name : 'إنترلوك')) { S.otherApply.cid = pickC; break; }
           applyCrewDay(apW.id, pickC);
           break;
         }
@@ -3512,8 +3570,7 @@
         var nK = 0;
         crewMenToday(ck).forEach(function (x) {
           if ((dk.attendance || {})[x.id] !== 'present') return;
-          dk.entries = dk.entries || {};
-          dk.entries[x.id] = { place: 'interlock', crewId: ck, takhlee: true, rate: rateK };
+          addPlaceLine(x.id, { place: 'interlock', crewId: ck, takhlee: true, rate: rateK });
           nK++;
         });
         if (!nK) { alert('علّم الأول مين جه من الطقم.'); return; }
