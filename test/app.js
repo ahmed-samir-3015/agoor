@@ -3717,8 +3717,15 @@
         var dsv = dayData(S.date, true);
         dsv.entries = dsv.entries || {};
         var nsv = 0;
+        /* اللي اشتغل النهاردة في مكان تاني (بلاط/عربية/يومية) مبيتسجلش على الطقم لوحده */
+        var elsewhere = {};
+        var wkS = C.computeWeek(DB, C.weekStartOf(S.date));
+        (wkS.lines.tile || []).forEach(function (l0) { if (l0.date === S.date && Number(l0.metres) > 0) elsewhere[l0.workerId] = 1; });
+        (wkS.lines.truck || []).forEach(function (l0) { if (l0.date === S.date) elsewhere[l0.workerId] = 1; });
+        (wkS.lines.daily || []).forEach(function (l0) { if (l0.date === S.date) elsewhere[l0.workerId] = 1; });
         crewMenToday(csv).forEach(function (x) {
           if ((dsv.attendance || {})[x.id] !== 'present') return;
+          if (elsewhere[x.id]) return;
           var exv = dsv.entries[x.id];
           if (exv && exv.place && exv.place !== 'interlock') return;
           if (exv && exv.place === 'interlock' && exv.crewId && exv.crewId !== csv) return;
