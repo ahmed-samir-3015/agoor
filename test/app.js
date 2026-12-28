@@ -420,6 +420,9 @@
       '<span class="dn">' + C.dayName(friD) + '</span><span class="dd">' + C.parseYmd(friD).getDate() + '</span><span class="dx">للأسبوع الجاي</span></button>';
     html += '</div>';
 
+    /* خانة البحث أول حاجة في اليوم: اكتب الاسم يروح لمربع العامل */
+    html += '<div class="searchrow daysrch"><input id="q-day" data-act="daysearch" placeholder="دوّر على اسم العامل وروح لمربعه"></div>';
+
     if (!DB.workers.length) {
       html += '<section class="card onboard"><h2>أول خطوة</h2>' +
         '<p class="oneline">ضيف عمالك مرة واحدة (اسم، قسم، فلوس)، وبعدها كل يوم سجّل مين اشتغل وعمل كام.</p>' +
@@ -783,8 +786,7 @@
     var truckWA = actW.filter(function (x) { return x.defPlace === 'truck'; });
     html += attGrp('العربية');
     truckWA.forEach(function (x) { html += attRow2(x); });
-    html += '<div class="searchrow"><input id="q-day" data-act="daysearch" placeholder="دوّر على اسم العامل وروح لمربعه"></div>' +
-      '<div class="addotherrow">' +
+    html += '<div class="addotherrow">' +
       '<button class="chip" data-act="add-line" data-place="truck">＋ سطر عربية</button>' +
       '<button class="chip" data-act="add-line" data-place="daily">＋ سطر يومية</button>' +
       '<button class="chip" data-act="add-other">＋ ضيف من قسم تاني</button></div>';
