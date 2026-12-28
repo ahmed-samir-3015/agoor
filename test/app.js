@@ -669,7 +669,11 @@
         var khC = mem.filter(function (x) { var e0 = (d.entries || {})[x.id]; return e0 && e0.takhlee; }).length;
         var outsC = (DB.oneoffs || []).filter(function (o) { return o.date === S.date && o.crewId === c.id; });
         html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span></div>';
-        mem.forEach(function (x) { html += attRow2(x, true); });
+        mem.forEach(function (x) {
+          /* اللي قسمه مش الإنترلوك بيظهر تحت اسمه في قسمه هو — مش هنا كمان */
+          if ((x.defPlace || 'tile') !== 'interlock') return;
+          html += attRow2(x, true);
+        });
         html += '<div class="crewday">' +
             (prodC ? '<span class="cdtag ok">تصنيع النهاردة</span>'
                    : (khC ? '<span class="cdtag kh">تخليع بس · ' + khC + '</span>'
