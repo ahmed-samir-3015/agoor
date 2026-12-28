@@ -612,12 +612,26 @@
       (DB.advances || []).forEach(function (a0) { if (a0.date === S.date && a0.workerId === wid) s0 += Number(a0.amount || 0); });
       return C.R(s0);
     }
+    /* عضو طقم: تحديد لوحده إنه اشتغل مع الطقم النهاردة (حتى لو عنده بلاط/نقلة/يومية) */
+    function crewManChip(x, simple) {
+      if (!simple) return '';
+      var cid0 = x.crewId;
+      if (!cid0) return '';
+      if (!(DB.settings.crews || []).some(function (c) { return c.id === cid0; })) return '';
+      var e1 = (d.entries || {})[x.id];
+      var on = (e1 ? [e1].concat(e1.more || []) : []).some(function (en) {
+        return en && en.place === 'interlock' && (en.crewId || null) === (cid0 || null) && !en.takhlee;
+      });
+      return '<button class="chip cm' + (on ? ' on' : '') + '" data-act="crew-man" data-w="' + x.id + '" data-c="' + cid0 + '">' +
+        (on ? 'شيله من الطقم' : 'اشتغل مع الطقم') + '</button>';
+    }
     function attRow2(x, simple, shareN) {
       var stt = attMap[x.id] || '';
       var st = S.att[x.id] || null;
       var h = '<div class="attrow2"><div class="arow"><button class="anm anmbtn" data-act="quick-w" data-w="' + x.id + '">' + esc(x.name) + '</button>' +
         '<button class="chip att' + (stt === 'present' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="present">حضر</button>' +
-        '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
+        '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button>' +
+        crewManChip(x, simple) + '</div>';
       var eNow = (d.entries || {})[x.id];
       var dl = dayLinesFor(x.id, simple);
       var dExp = dayExpensesFor(x.id);
@@ -719,6 +733,18 @@
       (DB.settings.crews || []).forEach(function (c) {
         var cShare = (dcsAll[c.id] || {}).byId || {};
         var mem = crewMenToday(c.id);
+        /* عضو الطقم اللي اشتغل النهاردة في حاجة تانية (بلاط/عربية/يومية) لازم يبان هنا كمان
+           عشان يحدد «اشتغل مع الطقم» وياخد نصيبه، من غير ما يتسجل لوحده */
+        activeWorkers().forEach(function (x0) {
+          if ((x0.crewId || null) !== c.id) return;
+          if ((x0.defPlace || 'tile') !== 'interlock') return;
+          if (mem.some(function (y0) { return y0.id === x0.id; })) return;
+          /* عنده سطر إنترلوك خلاص (على طقمه أو طقم تاني) — بيتعرض هناك */
+          var e00 = (d.entries || {})[x0.id];
+          var all00 = e00 ? [e00].concat(e00.more || []) : [];
+          if (all00.some(function (en) { return en && en.place === 'interlock'; })) return;
+          mem = mem.concat([x0]);
+        });
         var cst = cAtt[c.id] || '';
         var cmC = (d.crewMetres || {})[c.id] || {};
         var prodC = Object.keys(cmC).some(function (k) { return Number(cmC[k]) > 0; });
@@ -3718,26 +3744,38 @@
         var dsv = dayData(S.date, true);
         dsv.entries = dsv.entries || {};
         var nsv = 0;
-        /* اللي اشتغل النهاردة في مكان تاني (بلاط/عربية/يومية) مبيتسجلش على الطقم لوحده */
-        var elsewhere = {};
-        var wkS = C.computeWeek(DB, C.weekStartOf(S.date));
-        (wkS.lines.tile || []).forEach(function (l0) { if (l0.date === S.date && Number(l0.metres) > 0) elsewhere[l0.workerId] = 1; });
-        (wkS.lines.truck || []).forEach(function (l0) { if (l0.date === S.date) elsewhere[l0.workerId] = 1; });
-        (wkS.lines.daily || []).forEach(function (l0) { if (l0.date === S.date) elsewhere[l0.workerId] = 1; });
+        /* الحاضر: اللي معلم «حضر» أو ليه أي حركة النهاردة (نفس قاعدة الشاشة) */
+        function presentToday(wid) {
+          var atv = (dsv.attendance || {})[wid];
+          if (atv === 'present') return true;
+          if (atv === 'absent') return false;
+          var mv = false;
+          (dsv.tileWork || []).forEach(function (rec) { if (!mv && Number(rec.metres) > 0 && (rec.workers || []).indexOf(wid) !== -1) mv = true; });
+          if (!mv && (dsv.entries || {})[wid]) mv = true;
+          if (!mv) (dsv.trips || []).forEach(function (tr) { if (!mv && ((tr.workerIds || []).indexOf(wid) !== -1 || tr.driverId === wid)) mv = true; });
+          return mv;
+        }
+        /* اللي اشتغل حاجة تانية النهاردة (بلاط/عربية/نقلة) مش بيتسجل على الطقم لوحده */
+        var otherWork = {};
+        (dsv.tileWork || []).forEach(function (rec) { if (Number(rec.metres) > 0) (rec.workers || []).forEach(function (id) { otherWork[id] = 1; }); });
+        (dsv.trips || []).forEach(function (tr) {
+          (tr.workerIds || []).forEach(function (id) { otherWork[id] = 1; });
+          if (tr.driverId) otherWork[tr.driverId] = 1;
+        });
         crewMenToday(csv).forEach(function (x) {
-          if ((dsv.attendance || {})[x.id] !== 'present') return;
-          if (elsewhere[x.id]) return;
+          if (!presentToday(x.id)) return;
+          if (otherWork[x.id]) return;
           var exv = dsv.entries[x.id];
-          if (exv && exv.place && exv.place !== 'interlock') return;
-          if (exv && exv.place === 'interlock' && exv.crewId && exv.crewId !== csv) return;
-          if (exv) return;
+          var allv = exv ? [exv].concat(exv.more || []) : [];
+          /* عنده سطر إنترلوك خلاص (على الطقم ده أو غيره) — مش بنلمسه */
+          if (allv.some(function (en) { return en && en.place === 'interlock'; })) return;
+          /* اشتغل حاجة تانية بس النهاردة (بلاط/عربية/يومية) — يتحدد من سطره «اشتغل مع الطقم» */
+          if (allv.length) return;
           dsv.entries[x.id] = { place: 'interlock', crewId: csv };
           if (x.payType === 'daily') dsv.entries[x.id].rate = C.crewWage(DB, x, weekOfDate());
           nsv++;
         });
-        var presentN = crewMenToday(csv).filter(function (x) {
-          return (dsv.attendance || {})[x.id] === 'present';
-        }).length;
+        var presentN = crewMenToday(csv).filter(function (x) { return presentToday(x.id); }).length;
         var khN = crewMenToday(csv).filter(function (x) {
           var e3 = dsv.entries[x.id];
           return e3 && e3.takhlee;
@@ -3748,6 +3786,42 @@
         if (!presentN) { alert('مفيش حد حاضر في الطقم ده — علّم «حضر» الأول.'); break; }
         var sumTxt = presentN + ' حاضر' + (khN ? ' · تخليع ' + khN : '') + (m2 ? ' · ' + fmt(m2) + ' م' : '');
         S.flash = nsv ? ('اتسجل الطقم ✓ ' + sumTxt) : ('اليوم متسجل خلاص ✓ ' + sumTxt + ' — مفيش تغيير جديد');
+        save(); render(); break;
+      }
+      case 'crew-man': {
+        /* تشغيل/إلغاء سطر الإنترلوك لعضو الطقم في يومه، من غير ما يمسح باقي سطوره */
+        var wcm = t.dataset.w, ccm = t.dataset.c;
+        var dcm = dayData(S.date, true);
+        dcm.entries = dcm.entries || {};
+        var ecm = dcm.entries[wcm];
+        var killed = false;
+        if (ecm && ecm.place === 'interlock' && (ecm.crewId || null) === (ccm || null)) {
+          if (ecm.more && ecm.more.length) {
+            var rest = ecm.more.slice(1);
+            var promo = ecm.more[0];
+            dcm.entries[wcm] = promo;
+            if (rest.length) dcm.entries[wcm].more = rest;
+          } else {
+            delete dcm.entries[wcm];
+          }
+          killed = true;
+        } else if (ecm && ecm.more && ecm.more.length) {
+          ecm.more = ecm.more.filter(function (m0) {
+            if (!killed && m0 && m0.place === 'interlock' && (m0.crewId || null) === (ccm || null)) { killed = true; return false; }
+            return true;
+          });
+          if (!ecm.more.length) delete ecm.more;
+        }
+        if (!killed) {
+          addPlaceLine(wcm, { place: 'interlock', crewId: ccm });
+          var xcm = workerById(wcm);
+          var eN2 = dayData(S.date, true).entries[wcm];
+          if (xcm && (xcm.payType || '') === 'daily' && eN2) {
+            var lastIl = (eN2.place === 'interlock' && (eN2.crewId || null) === (ccm || null)) ? eN2
+              : (eN2.more || []).filter(function (m1) { return m1.place === 'interlock' && (m1.crewId || null) === (ccm || null); })[0];
+            if (lastIl && (lastIl.rate === undefined || lastIl.rate === null || lastIl.rate === '')) lastIl.rate = C.crewWage(DB, xcm, weekOfDate());
+          }
+        }
         save(); render(); break;
       }
       case 'crew-khalaa': {
