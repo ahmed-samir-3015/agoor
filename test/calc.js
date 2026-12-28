@@ -380,6 +380,43 @@
     return out;
   }
 
+  /* قاعدة الحضور الواحدة: أي حد عليه أي حركة في اليوم يبقى حاضر
+     (أمتار بلاط/مقشطة، نقلة، يومية، تخليع، سطر طقم، شهري، «مع مين»، مصاريف) —
+     والتعليم اليدوي (حضر/غاب) هو اللي بيحكم في الآخر */
+  function presentOf(d) {
+    var out = {};
+    if (!d) return out;
+    (d.tileWork || []).forEach(function (rec) {
+      if (Number(rec.metres) > 0) (rec.workers || []).forEach(function (id) { out[id] = 'present'; });
+    });
+    Object.keys(d.entries || {}).forEach(function (id) {
+      var e = d.entries[id];
+      if (!e) return;
+      if (e.place) { out[id] = 'present'; return; }
+      if (e.more && e.more.length) out[id] = 'present';
+    });
+    (d.trips || []).forEach(function (tr) {
+      (tr.workerIds || []).forEach(function (id) { out[id] = 'present'; });
+      if (tr.driverId) out[tr.driverId] = 'present';
+    });
+    Object.keys(d.monDays || {}).forEach(function (id) { out[id] = 'present'; });
+    Object.keys(d.crewMetres || {}).forEach(function (cid) {
+      var cm = d.crewMetres[cid] || {};
+      var any = Object.keys(cm).some(function (k) { return Number(cm[k]) > 0; });
+      if (!any) return;
+      Object.keys(d.entries || {}).forEach(function (id) {
+        var e = d.entries[id];
+        if (e && e.place === 'interlock' && e.crewId === cid) out[id] = 'present';
+      });
+    });
+    var ex = d.attendance || {};
+    Object.keys(ex).forEach(function (id) {
+      if (ex[id] === 'absent') out[id] = 'absent';
+      else if (ex[id] === 'present') out[id] = 'present';
+    });
+    return out;
+  }
+
   function computeWeek(db, weekStart, opts) {
     var days = weekDays(db, weekStart);
     var carries = (!opts || !opts.noCarry) ? carryTable(db, weekStart) : {};
@@ -454,7 +491,7 @@
 
       /* فرد الأرضية اللي بيخدم صنايعة: أرقامه بتتكوّن لوحده من أمتار اللي بيخدمهم
          (بس لو محضرش أو اتسجل له سطر بنفسه، مفيش حساب تلقائي) */
-      var attDay = d.attendance || {};
+      var attDay = presentOf(d);
       (db.workers || []).forEach(function (w) {
         var row = rows[w.id];
         if (!row) return;
@@ -939,7 +976,7 @@
   var api = {
     R: R, ymd: ymd, parseYmd: parseYmd, todayStr: todayStr, addDays: addDays,
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
-    weekLabel: weekLabel, crewWage: crewWage, freeDayRateOf: freeDayRateOf, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, computeWeek: computeWeek,
+    weekLabel: weekLabel, crewWage: crewWage, freeDayRateOf: freeDayRateOf, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, presentOf: presentOf, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, paidInWeek: paidInWeek, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
     weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
