@@ -679,3 +679,7 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 
 /* تمييز العامل اللي اتلقط من خانة البحث */
 .attrow2.hl{box-shadow:0 0 0 2px #f0a52c inset;background:#fff8ea}
+
+/* خانة البحث في أول تبويب اليوم */
+.daysrch{margin:6px 0 12px}
+.daysrch input{width:100%;padding:14px 16px;border-radius:16px;border:1px solid #e2dcf0;background:#fff;font-family:inherit;font-size:15px}
