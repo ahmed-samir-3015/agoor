@@ -627,12 +627,10 @@
       var dl = dayLinesFor(x.id, simple);
       var dExp = dayExpensesFor(x.id);
       if (shareN && (x.payType || '') === 'owner') {
-        var bd = (S.crewBreak || {})[x.crewId] || {};
-        if (bd.total) dl.push({ label: 'إجمالي الطقم', amount: Number(bd.total), info: true });
-        if (bd.dailyWages) dl.push({ label: 'يوميات', amount: -Number(bd.dailyWages), info: true });
-        if (bd.outsideWages) dl.push({ label: 'ناس من طقم تاني', amount: -Number(bd.outsideWages), info: true });
+        /* المسؤول شير في طقمه: كارته فيها نصيبه هو بس — إجمالي الطقم ويومياته في سطر الطقم فوق */
+        dl.push({ label: 'نصيبه من الطقم', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
         if (dExp) dl.push({ label: 'مصاريف خدها', amount: -dExp, edit: { act: 'edit-advance', w: x.id } });
-        dl.push({ label: 'الباقي ليه', amount: C.R(Number(shareN) - dExp), edit: { act: 'edit-share', w: x.id } });
+        dl.push({ label: 'الباقي ليه', amount: C.R(Number(shareN) - dExp), info: true });
       } else if (shareN) dl.push({ label: 'نصيب الطقم النهاردة', amount: Number(shareN), edit: { act: 'edit-share', w: x.id } });
       var dTot = 0;
       dl.forEach(function (l0) { if (!l0.info) dTot += Number(l0.amount || 0); });
@@ -747,6 +745,14 @@
         var prodNames = (c.products && c.products.length) ? c.products : [{ id: 'p1', name: 'إنترلوك' }];
         var mTxt = prodNames.map(function (pr) { return pr.name + ' ' + fmt(Number(cmShow[pr.id] || 0)) + ' م'; }).join(' · ');
         html += '<div class="attcrew"><span class="cnm">' + esc(c.name) + '</span><span class="cmline">' + esc(mTxt) + '</span></div>';
+        /* أرقام الطقم الكلية هنا — مش على كارت أي عضو */
+        var cbd = (dcsAll[c.id] || {});
+        if (cbd.total) {
+          html += '<div class="crewsum">إجمالي الطقم ' + fmt(cbd.total) + ' ج' +
+            (cbd.dailyWages ? ' · يوميات −' + fmt(cbd.dailyWages) : '') +
+            (cbd.outsideWages ? ' · ناس من بره −' + fmt(cbd.outsideWages) : '') +
+            ' · الباقي ' + fmt(cbd.remainder) + ' ج</div>';
+        }
         mem.forEach(function (x) {
           /* اللي قسمه مش الإنترلوك بيظهر تحت اسمه في قسمه هو — مش هنا كمان */
           if ((x.defPlace || 'tile') !== 'interlock') return;
