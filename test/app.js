@@ -620,7 +620,7 @@
         '<button class="chip att' + (stt === 'absent' ? ' on' : '') + '" data-act="att" data-w="' + x.id + '" data-v="absent">غاب</button></div>';
       var eNow = (d.entries || {})[x.id];
       var dl = dayLinesFor(x.id, simple);
-      if (shareN) dl.push({ label: 'نصيب الطقم النهاردة', amount: Number(shareN) });
+      if (shareN) dl.push({ label: ((x.payType || '') === 'owner' ? 'الباقي ليه' : 'نصيب الطقم النهاردة'), amount: Number(shareN) });
       var dExp = dayExpensesFor(x.id);
       var dTot = 0;
       dl.forEach(function (l0) { dTot += Number(l0.amount || 0); });
@@ -2807,7 +2807,15 @@
       out[cid] = { byId: byId, total: Number(c.total || 0), remainder: Number(c.remainder || 0),
         ownerId: c.ownerId, ownerTake: Number(c.ownerTake || 0), dailyWages: Number(c.dailyWages || 0),
         outsideWages: Number(c.outsideWages || 0), metres: Number(c.metres || 0) };
-      if (c.ownerId && c.ownerTake) byId[c.ownerId] = Number(c.ownerTake);
+      /* المسؤول بياخد الباقي: نصيبه لو الكود حسبه، وإلا الباقي بعد نصايب المشاركين */
+      if (c.ownerId) {
+        var ow0 = workerById(c.ownerId) || {};
+        if ((ow0.payType || '') === 'owner') {
+          var take0 = Number(c.ownerTake || 0);
+          if (!take0) take0 = Number(c.diff || 0);
+          if (take0 || !byId[c.ownerId]) byId[c.ownerId] = C.R(take0);
+        }
+      }
     });
     return out;
   }
