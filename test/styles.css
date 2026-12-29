@@ -934,3 +934,13 @@ input::placeholder{color:#b3a9c4}
 @media (prefers-reduced-motion:reduce){
 }
 
+
+.big-save{
+  position:sticky;bottom:74px;z-index:4;margin-bottom:10px;
+  box-shadow:0 10px 22px -8px rgba(75,33,120,.45),0 -10px 18px -10px rgba(29,24,38,.22);
+}
+.sheet-actions{
+  position:sticky;bottom:0;z-index:5;background:var(--paper);
+  padding:10px 0 calc(6px + env(safe-area-inset-bottom));margin-top:10px;
+  border-top:1px solid var(--line-2);box-shadow:0 -12px 18px -12px rgba(29,24,38,.28);
+}
