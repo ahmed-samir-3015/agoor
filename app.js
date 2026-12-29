@@ -421,7 +421,7 @@
     html += '</div>';
 
     /* خانة البحث أول حاجة في اليوم: اكتب الاسم يروح لمربع العامل */
-    html += '<div class="searchrow daysrch"><input id="q-day" data-act="daysearch" placeholder="دوّر على اسم العامل وروح لمربعه"></div>';
+    html += '<div class="searchrow daysrch"><input id="q-day" data-act="daysearch" autocomplete="off" placeholder="دوّر على اسم العامل وروح لمربعه"><div class="sresult" id="q-day-list" hidden></div></div>';
 
     if (!DB.workers.length) {
       html += '<section class="card onboard"><h2>أول خطوة</h2>' +
@@ -3498,16 +3498,41 @@
       }
       case 'daysearch': {
         var qd = String(t.value || '').trim();
-        if (!qd) return;
-        var hit = activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; })[0];
-        if (!hit) return;
+        var qlist = document.getElementById('q-day-list');
+        if (!qd) { if (qlist) { qlist.hidden = true; qlist.innerHTML = ''; } return; }
+        var hits = activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; }).slice(0, 6);
+        if (qlist) {
+          qlist.innerHTML = hits.map(function (x) {
+            return '<button class="sritem" data-act="daysearch-pick" data-w="' + x.id + '">' +
+              '<span class="srn">' + esc(x.name) + '</span>' +
+              '<span class="srp">' + esc(PLACE[x.defPlace || 'tile'] || '') + '</span></button>';
+          }).join('');
+          qlist.hidden = !hits.length;
+        }
+        if (!hits.length) return;
+        var hit = hits[0];
         var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
         var rw = btn ? btn.closest('.attrow2') : null;
         if (rw) {
           Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
           rw.classList.add('hl');
-          window.scrollBy(0, rw.getBoundingClientRect().top - 140);
+          try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e3) {}
         }
+        break;
+      }
+      case 'daysearch-pick': {
+        var dpW = t.dataset.w;
+        var dpBtn = document.querySelector('[data-act="quick-w"][data-w="' + dpW + '"]');
+        var dpRow = dpBtn ? dpBtn.closest('.attrow2') : null;
+        if (dpRow) {
+          Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
+          dpRow.classList.add('hl');
+          try { window.scrollBy(0, dpRow.getBoundingClientRect().top - 140); } catch (e4) {}
+        }
+        var dpList = document.getElementById('q-day-list');
+        if (dpList) { dpList.hidden = true; dpList.innerHTML = ''; }
+        var dpInp = document.getElementById('q-day');
+        if (dpInp) dpInp.value = '';
         break;
       }
       case 'tw-split': { readTileForm(); S.tw.split = tog(S.tw.split, t.dataset.v === 'full' ? 'full' : 'half', 'half'); S.tw.splitTouched = true; openTileSheet(S.tw.recId, S.tw.workerId); break; }
@@ -4397,17 +4422,27 @@
     var d = dayData(S.date, true);
     if (S.tab === 'settings' && S.setSub && ['rate', 'set', 'crew-name', 'prod-name', 'extra-name'].indexOf(act) !== -1) markDirty();
     if (act === 'daysearch') {
-      /* خانة البحث في العربية/اليومية: بتروح لمربع العامل وتعلّمه */
+      /* خانة البحث في العربية/اليومية: قايمة نتايج تحت الخانة + تروح لمربع العامل وتعلّمه */
       var qd = String(t.value || '').trim();
       Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
+      var qlist = document.getElementById('q-day-list');
+      var qhits = qd ? activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; }).slice(0, 6) : [];
+      if (qlist) {
+        qlist.innerHTML = qhits.map(function (x) {
+          return '<button class="sritem" data-act="daysearch-pick" data-w="' + x.id + '">' +
+            '<span class="srn">' + esc(x.name) + '</span>' +
+            '<span class="srp">' + esc(PLACE[x.defPlace || 'tile'] || '') + '</span></button>';
+        }).join('');
+        qlist.hidden = !qhits.length;
+      }
       if (!qd) return;
-      var hit = activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; })[0];
-      if (!hit) return;
+      if (!qhits.length) return;
+      var hit = qhits[0];
       var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
       var rw = btn ? btn.closest('.attrow2') : null;
       if (rw) {
         rw.classList.add('hl');
-        window.scrollBy(0, rw.getBoundingClientRect().top - 140);
+        try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e5) {}
       }
       return;
     }
