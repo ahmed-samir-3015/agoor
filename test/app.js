@@ -282,6 +282,21 @@
   var hashTab = (location.hash || '').replace('#', '');
   if (hashTab === 'prices') { S.tab = 'settings'; S.setSub = 'prices'; }
   else if (['day', 'settle', 'workers', 'settings'].indexOf(hashTab) !== -1) S.tab = hashTab;
+  /* الريفريش بيرجّعه لنفس الشاشة ونفس الأسبوع اللي كان فيهم */
+  var UIKEY = KEY + '_ui';
+  (function () {
+    if (hashTab) return;
+    try {
+      var ui = JSON.parse(localStorage.getItem(UIKEY) || 'null');
+      if (!ui) return;
+      if (['day', 'settle', 'workers', 'settings'].indexOf(ui.tab) !== -1) S.tab = ui.tab;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(ui.date || ''))) S.date = ui.date;
+      if (ui.setSub && ui.tab === 'settings') S.setSub = ui.setSub;
+    } catch (e) { }
+  })();
+  function saveUI() {
+    try { localStorage.setItem(UIKEY, JSON.stringify({ tab: S.tab, date: S.date, setSub: S.setSub || null })); } catch (e) { }
+  }
 
   function uid(p) { return (p || 'w') + Math.random().toString(36).slice(2, 8); }
   function workerById(id) { return DB.workers.filter(function (w) { return w.id === id; })[0]; }
@@ -402,6 +417,7 @@
     else if (S.tab === 'settle') renderSettle();
     else if (S.tab === 'workers') renderWorkers();
     else renderSettings();
+    saveUI();
   }
   function weekNav(title) {
     return '<div class="weeknav">' +
