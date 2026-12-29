@@ -234,7 +234,65 @@
       return p && p.workerId === workerId && (p.week || weekStartOf(p.date)) === weekStart;
     });
     var total = list.reduce(function (s, p) { return R(s + Number(p.amount || 0)); }, 0);
-    return { any: list.length > 0, total: R(total), list: list };
+    /* «اتسوّى النهاردة»: الدفعة اللي بتقفل الأسبوع وبتشيل الفرق بدل ما يترحّل */
+    var closed = list.filter(function (p) { return !!p.closes; })[0] || null;
+    return { any: list.length > 0, total: R(total), list: list, closes: !!closed, closedBy: closed };
+  }
+
+  /* ---------- السلفة: رصيد قائم ----------
+     مفيش أقساط ومفيش خصم تلقائي. الخصم بيتكتب بإيدك في كشف حساب العامل،
+     وبيتسجل مرة واحدة: بينزل من حساب الأسبوع ومن رصيد السلفة مع بعض. */
+  function weekOfLoanDeduct(d) { return d.week || workWeekOf(d.date); }
+
+  function loanBook(db, workerId) {
+    var loans = (db.loans || []).filter(function (l) { return !workerId || l.workerId === workerId; });
+    var deds = (db.loanDeductions || []).filter(function (d) { return !workerId || d.workerId === workerId; });
+    var total = loans.reduce(function (s, l) { return R(s + Number(l.amount || 0)); }, 0);
+    var deducted = deds.reduce(function (s, d) { return R(s + Number(d.amount || 0)); }, 0);
+    return { loans: loans, deductions: deds, total: R(total), deducted: R(deducted), remaining: R(total - deducted) };
+  }
+
+  /* الخصم المسجّل في أسبوع معيّن لعامل واحد — سجل واحد لكل أسبوع */
+  function loanDeductInWeek(db, workerId, weekStart) {
+    var list = (db.loanDeductions || []).filter(function (d) {
+      return d.workerId === workerId && weekOfLoanDeduct(d) === weekStart;
+    });
+    return { any: list.length > 0, total: R(list.reduce(function (s, d) { return R(s + Number(d.amount || 0)); }, 0)), list: list };
+  }
+
+  /* دفتر السلف: كل عامل ليه سطر — السلف والخصومات بالتاريخ والرصيد */
+  function loanLedger(db) {
+    var byW = {};
+    var nameOf = {};
+    (db.workers || []).forEach(function (w) { nameOf[w.id] = w.name; });
+    function row(id) {
+      if (!byW[id]) byW[id] = { workerId: id, name: nameOf[id] || '—', entries: [], total: 0, deducted: 0, remaining: 0 };
+      return byW[id];
+    }
+    (db.loans || []).forEach(function (l) {
+      var r = row(l.workerId);
+      r.entries.push({ kind: 'loan', id: l.id, date: l.date, amount: R(Number(l.amount || 0)), note: l.note || '' });
+      r.total = R(r.total + Number(l.amount || 0));
+    });
+    (db.loanDeductions || []).forEach(function (d) {
+      var r = row(d.workerId);
+      r.entries.push({ kind: 'deduct', id: d.id, date: d.date, week: weekOfLoanDeduct(d), amount: R(Number(d.amount || 0)), note: d.note || '' });
+      r.deducted = R(r.deducted + Number(d.amount || 0));
+    });
+    var rows = Object.keys(byW).map(function (k) {
+      var r = byW[k];
+      r.remaining = R(r.total - r.deducted);
+      r.entries.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+      return r;
+    });
+    rows.sort(function (a, b) { return b.remaining - a.remaining; });
+    return {
+      rows: rows,
+      total: R(rows.reduce(function (s, r) { return R(s + r.total); }, 0)),
+      deducted: R(rows.reduce(function (s, r) { return R(s + r.deducted); }, 0)),
+      remaining: R(rows.reduce(function (s, r) { return R(s + r.remaining); }, 0)),
+      workers: rows.filter(function (r) { return r.remaining > 0; }).length
+    };
   }
 
   function earliestWeek(db) {
@@ -257,12 +315,13 @@
         var r = wk.rows[ww.id];
         if (!r) return;
         var prev = out[ww.id] || 0;
-        var due = R(r.gross - r.advances - prev);
+        var due = R(r.gross - r.advances - (r.loanDeduct || 0) - prev);
         var pay = paidInWeek(db, ww.id, w);
         if (pay.any) {
           /* الأسبوع اتقفل بدفعة مسجّلة: الفرق بين الصافي والمدفوع هو اللي بيرحّل
-             (موجب = خد أكتر فهيتخصم، سالب = لسه له فهيتزاد) */
-          out[ww.id] = R(pay.total - due);
+             (موجب = خد أكتر فهيتخصم، سالب = لسه له فهيتزاد).
+             ولو الدفعة «اتسوّى النهاردة» مفيش ترحيل خالص. */
+          out[ww.id] = pay.closes ? 0 : R(pay.total - due);
         } else {
           out[ww.id] = due < 0 ? R(-due) : 0;
         }
@@ -433,7 +492,7 @@
         interDays: 0, interCrews: [], interShare: 0, interDaily: 0,
         truckDays: 0, trips: 0, truckAmt: 0,
         dailyDays: 0, dailyAmt: 0,
-        extras: 0, crewExtras: 0, gross: 0, advances: 0, carriedIn: 0, carriedOut: 0, net: 0
+        extras: 0, crewExtras: 0, gross: 0, advances: 0, loanDeduct: 0, carriedIn: 0, carriedOut: 0, net: 0
       };
     });
 
@@ -943,6 +1002,14 @@
       row.advances = R(row.advances + Number(a.amount || 0));
     });
 
+    /* خصم السلفة: سجل واحد لكل أسبوع، بينزل من الحساب ومن الرصيد مرة واحدة */
+    (db.loanDeductions || []).forEach(function (d) {
+      if (weekOfLoanDeduct(d) !== weekStart) return;
+      var row = rows[d.workerId];
+      if (!row) return;
+      row.loanDeduct = R(row.loanDeduct + Number(d.amount || 0));
+    });
+
     var workerExtras = 0;
     var list = Object.keys(rows).map(function (k) {
       var r = rows[k];
@@ -950,8 +1017,9 @@
       r.gross = R(r.tileAmt + r.interShare + r.interDaily + r.truckAmt + r.dailyAmt + r.extras + r.crewExtras);
       workerExtras = R(workerExtras + r.extras);
       r.carriedIn = R(carries[r.id] || 0);
-      r.net = R(r.gross - r.advances - r.carriedIn);
+      r.net = R(r.gross - r.advances - r.loanDeduct - r.carriedIn);
       r.carriedOut = r.net < 0 ? R(-r.net) : 0;
+      r.loanBalance = loanBook(db, r.id).remaining;
       return r;
     });
 
@@ -963,7 +1031,10 @@
       r.paid = R(pay.total);
       r.settled = !!pay.any;
       r.settleDiff = R(r.net - r.paid);                 /* موجب = لسه له، سالب = خد أكتر */
-      r.carryNext = r.settled ? R(r.paid - r.net) : (r.net < 0 ? R(-r.net) : 0);
+      r.closed = !!pay.closes;                          /* الأسبوع اتقفل: الفرق اتشال بدل ما يترحّل */
+      r.writeoff = r.closed ? r.settleDiff : 0;
+      r.carryNext = r.closed ? 0 : (r.settled ? R(r.paid - r.net) : (r.net < 0 ? R(-r.net) : 0));
+      if (r.closed) r.settleDiff = 0;
       r.carriedOut = r.carryNext > 0 ? r.carryNext : 0;
       r.carriedFor = r.carryNext < 0 ? R(-r.carryNext) : 0;
       paidTotal = R(paidTotal + r.paid);
@@ -996,7 +1067,7 @@
     var monDaysTotal = monDayLines.reduce(function (s, x) { return R(s + x.amount); }, 0);
 
     var totals = { tile: 0, interlock: 0, truck: 0, daily: 0, workerExtras: workerExtras, crewExtras: crewExtras,
-                   oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, carriedIn: 0, carriedOut: 0,
+                   oneoffs: R(oneoffsTotal), monDays: R(monDaysTotal), advances: 0, loanDeduct: 0, carriedIn: 0, carriedOut: 0,
                    paid: R(paidTotal), carriedFor: 0, gross: 0, net: 0,
                    crewMetres: 0, crewMoney: 0, factoryDaily: factoryDaily,
                    factoryItems: R(factoryItemsTotal) };
@@ -1007,6 +1078,7 @@
       totals.truck = R(totals.truck + r.truckAmt);
       totals.daily = R(totals.daily + (r.dailyAmt || 0));
       totals.advances = R(totals.advances + r.advances);
+      totals.loanDeduct = R(totals.loanDeduct + (r.loanDeduct || 0));
       totals.carriedIn = R(totals.carriedIn + r.carriedIn);
       totals.carriedOut = R(totals.carriedOut + r.carriedOut);
       totals.carriedFor = R(totals.carriedFor + (r.carriedFor || 0));
@@ -1042,6 +1114,7 @@
     weekStartOf: weekStartOf, workDays: workDays, dayName: dayName, shortDate: shortDate,
     weekLabel: weekLabel, crewWage: crewWage, freeDayRateOf: freeDayRateOf, rateFor: rateFor, rateAt: rateAt, defaultRates: defaultRates, TILE_ROLE_IDS: TILE_ROLE_IDS, WORKER_ROLE_IDS: WORKER_ROLE_IDS, payRole: payRole, metresOf: metresOf, tileHelpers: tileHelpers, presentOf: presentOf, computeWeek: computeWeek,
     weekOfAdvance: weekOfAdvance, paidInWeek: paidInWeek, carryTable: carryTable, migrateTileWork: migrateTileWork, splitEven: splitEven,
+    weekOfLoanDeduct: weekOfLoanDeduct, loanBook: loanBook, loanDeductInWeek: loanDeductInWeek, loanLedger: loanLedger,
     weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
