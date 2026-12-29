@@ -4474,9 +4474,15 @@
       crewSumNow(blk, ccid);
     } else if (act === 'wsearch') {
       var q = t.value.trim();
-      document.querySelectorAll('.wrow').forEach(function (row) {
-        row.style.display = (!q || (row.dataset.name || '').indexOf(q) !== -1) ? '' : 'none';
+      /* الصفحة تفضل مكانها وانت بتكتب — النزول بيحصل بس لما تختار الاسم */
+      var keepY = window.pageYOffset || document.documentElement.scrollTop || 0;
+      document.querySelectorAll('.wrowwrap').forEach(function (wrap) {
+        var row = wrap.querySelector('.wrow');
+        var nm = row ? (row.dataset.name || '') : '';
+        var show = !q || nm.indexOf(q) !== -1;
+        wrap.style.display = show ? '' : 'none';
       });
+      if (Math.abs((window.pageYOffset || 0) - keepY) > 1) { try { window.scrollTo(0, keepY); } catch (eW) {} }
     }
   });
 
