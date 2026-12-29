@@ -1764,7 +1764,7 @@
     var led = C.loanLedger(DB);
     var quickCard = '';
     if (crewIdsS.length || led.rows.length) {
-      quickCard = '<section class="card menucard">';
+      quickCard = '<section class="menuband card">';
       if (crewIdsS.length) {
         quickCard += '<header class="cardhead"><h2>كشف حساب الأطقم</h2><span class="hint">قراءة فقط</span></header>';
         crewIdsS.forEach(function (cid) {
@@ -2071,7 +2071,8 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = quickCard + foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
+    html += quickCard;
+    main.innerHTML = foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
   function freezePastWeek(ws) {
