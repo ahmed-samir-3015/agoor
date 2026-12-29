@@ -52,7 +52,8 @@
   }
   function emptyDB() {
     return { v: SCHEMA, settings: defaultSettings(), workers: [], days: {}, advances: [], extras: [],
-             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [], payments: [], payouts: [] };
+             oneoffs: [], overrides: {}, frozen: {}, rateHistory: {}, chargeWeek: {}, factoryItems: [], payments: [], payouts: [],
+             loans: [], loanDeductions: [] };
   }
   function normalize(db) {
     db.settings = db.settings || defaultSettings();
@@ -64,6 +65,8 @@
     db.factoryItems = db.factoryItems || [];
     db.payments = db.payments || [];
     db.payouts = db.payouts || [];
+    db.loans = db.loans || [];
+    db.loanDeductions = db.loanDeductions || [];
     (db.workers || []).forEach(function (w) { if (w.servesIds === undefined) w.servesIds = w.servesId ? [w.servesId] : []; });
     (db.settings.crews || []).forEach(function (c) {
       if (c.ownerId === undefined) c.ownerId = null;
@@ -180,7 +183,7 @@
     if (!DEMO && window.Cloud && window.Cloud.state.user) window.Cloud.localChanged(function () { return DB; });
   }
 
-  var SCHEMA = 7;
+  var SCHEMA = 8;
   var MIGRATE_FAIL = null;
   /* ترحيل من نسخة لنسخة: بنزوّد الحقول الجديدة وبنسيب كل حاجة المستخدم كتبها زي ما هي */
   var MIGRATIONS = {
@@ -251,6 +254,14 @@
       db.payments = db.payments || [];
       db.v = 7;
       return db;
+    },
+    8: function (db) {
+      /* السلفة بقت رصيد قائم: سلفة بتتسجل بمبلغها وتاريخها، والخصم بيتكتب بإيدك
+         في كشف حساب العامل. مفيش أقساط ومفيش خصم تلقائي. */
+      db.loans = db.loans || [];
+      db.loanDeductions = db.loanDeductions || [];
+      db.v = 8;
+      return db;
     }
   };
   function migrateDb(raw, from) {
@@ -264,7 +275,8 @@
 
   var DB = load();
   var S = { tab: 'day', date: C.todayStr(), entry: null, editing: null, pricesWeek: null,
-            flash: null, setSub: null, q: null, dirty: false, month: null, monthWid: null };
+            flash: null, setSub: null, q: null, dirty: false, month: null, monthWid: null,
+            stmtWid: null, stmtOpen: {}, payMode: null };
   var LAST_BACKUP = null;
   /* الجمعة: تقدر تفتحها وتسجّل فيها، وشغلها بيتحسب في الأسبوع اللي بعدها */
   var hashTab = (location.hash || '').replace('#', '');
@@ -1637,7 +1649,7 @@
     t.wagesGross = C.R(t.workerGross + t.oneoffs + t.monDays);
     t.wagesPayable = C.R(t.workerPayable + t.oneoffs + t.monDays);
     t.weekGross = C.R(t.wagesGross + t.factoryItems);
-    t.weekNet = C.R(t.weekGross - t.advances - t.carriedIn);
+    t.weekNet = C.R(t.weekGross - t.advances - (t.loanDeduct || 0) - t.carriedIn);
   }
 
   var payrollReportStyle = document.createElement('style');
@@ -1743,6 +1755,42 @@
       '<div class="nbox"><span>مصاريف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
       '<div class="nbox"><span>صافي حساب الأسبوع</span><b>' + money(w.totals.weekNet) + '</b></div>' +
       '<div class="nbox"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div></div>';
+
+    /* الأطقم والسلف: مداخل من الحساب — كل الأرقام من نفس حساب الأسبوع */
+    var crewIdsS = Object.keys(w.crews).filter(function (cid) {
+      var cc = w.crews[cid];
+      return cc.metres || cc.members.length || cc.dailyLines.length || cc.outsideLines.length;
+    });
+    var led = C.loanLedger(DB);
+    if (crewIdsS.length || led.rows.length) {
+      html += '<section class="card menucard">';
+      if (crewIdsS.length) {
+        html += '<header class="cardhead"><h2>كشف حساب الأطقم</h2><span class="hint">قراءة فقط</span></header>';
+        crewIdsS.forEach(function (cid) {
+          var cc = w.crews[cid];
+          var crewDed = 0;
+          cc.shareLines.forEach(function (m) {
+            var rr = w.rows[m.id] || {};
+            crewDed = C.R(crewDed + (rr.advances || 0) + (rr.loanDeduct || 0));
+          });
+          cc.dailyLines.forEach(function (m) {
+            var rr = w.rows[m.id] || {};
+            crewDed = C.R(crewDed + (rr.advances || 0) + (rr.loanDeduct || 0));
+          });
+          var crewAll = C.R(cc.total + cc.dailyWages + cc.outsideWages + (cc.extras || 0));
+          html += '<button class="mrow" data-act="crew-stmt" data-id="' + cid + '">' +
+            '<span class="nm">' + esc(cc.name) + '</span>' +
+            '<span class="mg">' + fmt(cc.metres) + ' م · ' + money(cc.total) + '</span>' +
+            '<span class="ml">يتدفع ' + money(C.R(crewAll - crewDed)) + '</span></button>';
+        });
+      }
+      if (led.rows.length) {
+        html += '<button class="mrow" data-act="loans"><span class="nm">سلف العمال</span>' +
+          '<span class="mg">' + fmt(led.workers) + ' عامل</span>' +
+          '<span class="ml">متبقي ' + money(led.remaining) + '</span></button>';
+      }
+      html += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
+    }
 
     /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
     var sm = C.weekSummary(DB, ws);
@@ -1960,7 +2008,7 @@
         else if (Math.abs(r.settleDiff) < 0.5) diff = '<span class="paydiff ok">مطابق ✓</span>';
         else if (r.settleDiff > 0) diff = '<span class="paydiff under">باقي له ' + fmt(r.settleDiff) + '</span>';
         else diff = '<span class="paydiff over">خد زيادة ' + fmt(-r.settleDiff) + '</span>';
-        payRowOf[r.id] = '<button class="payrow" data-act="pay-sheet" data-id="' + r.id + '">' +
+        payRowOf[r.id] = '<button class="payrow" data-act="wstmt" data-id="' + r.id + '">' +
           '<span class="pnm">' + esc(r.name) + '</span>' +
           '<span class="pmg">الصافي ' + fmt(r.net) + (r.settled ? ' · مدفوع ' + fmt(r.paid) : '') + '</span>' +
           diff + '</button>';
@@ -2041,7 +2089,7 @@
   function renderWorkers() {
     var html = '';
     if (S.flash) { html += '<div class="flash">' + esc(S.flash) + '</div>'; S.flash = null; }
-    html += '<div class="searchrow"><input id="wsearch" placeholder="دوّر على اسم" data-act="wsearch"></div>';
+    html += '<div class="searchrow"><input id="wsearch" placeholder="دوّر على اسم" data-act="wsearch" autocomplete="off"><div class="sresult" id="w-list" hidden></div></div>';
     var act = DB.workers.filter(function (w) { return w.active !== false; });
     var off = DB.workers.filter(function (w) { return w.active === false; });
     html += '<section class="card"><header class="cardhead"><h2>العمال</h2><span class="hint">' + act.length + ' عامل</span></header>';
@@ -2087,7 +2135,11 @@
   }
 
   /* ---------- كشف عامل واحد ---------- */
-  /* قراءة فقط: نفس أرقام كشف الطباعة بالظبط، من نفس الحساب */
+  /* ترتيب الشاشة: الباقي عليه أول حاجة ← الدفع ← خصم السلفة ← كارت السلفة ← تفاصيل الأيام مطوية.
+     كل رقم هنا جاي من computeWeek ومن loanBook — مفيش رقم محسوب في الشاشة لوحدها. */
+  function stmtPaidOf(r) { return r.settled ? r.paid : 0; }
+  function stmtRemainOf(r) { return C.R(r.net - stmtPaidOf(r)); }
+
   function openWorkerStatement(wid) {
     var w = workerById(wid);
     if (!w) return;
@@ -2096,6 +2148,13 @@
     var week = C.computeWeek(DB, ws);
     var r = week.rows[wid];
     if (!r) return;
+    if (S.stmtWid !== wid) { S.stmtOpen = {}; S.payMode = null; }
+    S.stmtWid = wid;
+
+    var loan = C.loanBook(DB, wid);
+    var weekLoan = r.loanDeduct || 0;
+    var paid = stmtPaidOf(r);
+    var remain = stmtRemainOf(r);
     var att = {};
     week.days.forEach(function (dt) { var dd = DB.days[dt]; att[dt] = (dd && dd.attendance && dd.attendance[wid]) || ''; });
 
@@ -2156,44 +2215,246 @@
         (bits || '<div class="stline empty">مفيش شغل مسجّل</div>') + '</div>';
     });
 
-    var crewBits = '';
-    week.lines.crews.forEach(function (c) {
-      var mine = c.members.filter(function (m) { return m.id === wid; })[0];
-      if (!mine) return;
-      crewBits += '<div class="stline"><span>' + esc(c.name) + ' · إجمالي الطقم ' + money(c.total) + ' · باقي الطقم ' + money(c.remainder) + '</span><b>شيرك ' + money(mine.share) + '</b></div>';
-    });
 
     var preDays = 0, absDays = 0;
     week.days.forEach(function (dt) { if (att[dt] === 'present') preDays++; else if (att[dt] === 'absent') absDays++; });
-    var summary = '<div class="stsum">' +
-      '<div class="ssb"><b>' + fmt(preDays) + '</b><span>حضر</span></div>' +
-      '<div class="ssb"><b>' + fmt(absDays) + '</b><span>غاب</span></div>' +
-      '<div class="ssb"><b>' + (r.advances ? money(r.advances) : money(0)) + '</b><span>مصاريف خدها</span></div>' +
-      '<div class="ssb net"><b>' + money(r.net) + '</b><span>ليه</span></div></div>';
+
+    /* سطر الحساب كامل: من الإجمالي للصافي، وبعده المدفوع */
+    var calcBlock = '<div class="stblock">' +
+      '<div class="stline"><span>شغل البلاط</span><b>' + money(r.tileAmt) + '</b></div>' +
+      '<div class="stline"><span>الإنترلوك (شير + يوميات)</span><b>' + money(C.R(r.interShare + r.interDaily)) + '</b></div>' +
+      '<div class="stline"><span>العربية</span><b>' + money(r.truckAmt) + '</b></div>' +
+      ((r.extras || r.crewExtras) ? '<div class="stline"><span>بنود إضافية</span><b>' + money(C.R(r.extras + r.crewExtras)) + '</b></div>' : '') +
+      '<div class="stline tot"><span>الإجمالي</span><b>' + money(r.gross) + '</b></div>' +
+      '<div class="stline"><span>المصاريف</span><b>' + (r.advances ? '− ' + money(r.advances) : money(0)) + '</b></div>' +
+      (weekLoan ? '<div class="stline"><span>خصم من السلفة</span><b>− ' + money(weekLoan) + '</b></div>' : '') +
+      (r.carriedIn > 0 ? '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>− ' + money(r.carriedIn) + '</b></div>' : '') +
+      (r.carriedIn < 0 ? '<div class="stline"><span>مرحّل له من الأسبوع اللي فات</span><b>+ ' + money(-r.carriedIn) + '</b></div>' : '') +
+      '<div class="stline tot net"><span>الصافي</span><b>' + money(r.net) + '</b></div>' +
+      (r.settled ? '<div class="stline"><span>المدفوع</span><b>− ' + money(r.paid) + '</b></div>' : '') +
+      (r.closed ? '<div class="stline okline"><span>الأسبوع اتقفل — الفرق ' + money(Math.abs(r.writeoff || 0)) + ' اتشال</span><b>✓</b></div>' : '') +
+      (!r.settled && r.carriedOut ? '<div class="stline carryout"><span>عجز بيتحول للأسبوع الجاي</span><b>' + money(r.carriedOut) + '</b></div>' : '') +
+      '</div>';
+
+    var heroSub = 'ليه في الأسبوع ' + fmt(r.gross) + ' − مصاريف ' + fmt(r.advances) +
+      (weekLoan ? ' − خصم سلفة ' + fmt(weekLoan) : '') +
+      (r.carriedIn ? ' − مرحّل ' + fmt(r.carriedIn) : '') +
+      ' = ' + fmt(r.net) + (paid ? ' · اتدفع ' + fmt(paid) : '');
+
+    /* ---------- كارت الدفع ---------- */
+    var payRows = (DB.payouts || []).filter(function (p) {
+      return p.workerId === wid && (p.week || C.weekStartOf(p.date)) === ws;
+    });
+    var paidList = payRows.map(function (p) {
+      return '<div class="advrow"><span>دفعة <small>' + C.dayName(p.date) + ' ' + C.shortDate(p.date) + (p.closes ? ' · اتسوّى' : '') + '</small></span>' +
+        '<b>' + money(p.amount) + '</b><button class="del" data-act="del-payout" data-id="' + p.id + '">حذف</button></div>';
+    }).join('');
+
+    var payCard;
+    if (r.settled && remain <= 0.5) {
+      payCard = '<div class="card paycard"><div class="paydone">✓ اتدفع ' + money(paid) +
+        (remain < -0.5 ? ' · خد زيادة ' + money(-remain) + ' (بتترحّل للأسبوع الجاي)' : ' · الحساب مطابق') + '</div>' +
+        paidList + '</div>';
+    } else {
+      payCard = '<div class="card paycard">' +
+        '<label class="mklbl" for="st-pay">دفعت له كام؟</label>' +
+        '<input id="st-pay" data-act="st-pay-live" type="number" inputmode="decimal" value="' + (remain > 0 ? remain : '') + '" placeholder="0">' +
+        '<div class="paydiff" id="st-diff"></div>' +
+        '<div class="paysplit" id="st-split" hidden>' +
+          '<button class="chip" data-act="st-mode" data-v="carry">الفرق يترحّل للأسبوع الجاي</button>' +
+          '<button class="chip" data-act="st-mode" data-v="close">يتسوّى النهاردة</button>' +
+        '</div>' +
+        '<div class="paybtn"><button class="btn primary wide" data-act="st-pay">سجّل الدفع</button></div>' +
+        (paidList ? '<div class="stblock">' + paidList + '</div>' : '') +
+        '<p class="note">لو دفعت الباقي بالظبط الحساب يخلص. لو أقل أو أكتر بتختار: الفرق يترحّل أو يتسوّى النهاردة.</p></div>';
+    }
+
+    /* ---------- خصم السلفة: بتكتبه بإيدك ---------- */
+    var loanFold = '';
+    if (loan.remaining > 0 || weekLoan) {
+      var weekDed = C.loanDeductInWeek(DB, wid, ws);
+      var openLoan = !!(S.stmtOpen && S.stmtOpen.loan);
+      loanFold = '<button class="more" data-act="st-toggle" data-v="loan"><span>− خصم من السلفة' +
+        (weekLoan ? ' (' + money(weekLoan) + ')' : '') + '</span><span class="chev">' + (openLoan ? '⌄' : '›') + '</span></button>';
+      if (openLoan) {
+        loanFold += '<div class="card"><label class="mklbl" for="st-loan">خصم من السلفة — تكتبه بإيدك، ولو سيبته فاضي مفيش خصم الأسبوع ده</label>' +
+          '<div class="loanin"><input id="st-loan" type="number" inputmode="decimal" value="' + (weekDed.total || '') + '" placeholder="0">' +
+          '<button class="btn ghost" data-act="st-deduct">اخصم</button></div>' +
+          '<p class="note">الخصم بينزل من حساب الأسبوع ومن رصيد السلفة مرة واحدة. الرصيد الحالي ' + money(loan.remaining) +
+          (weekDed.total ? ' — والخصم المسجّل الأسبوع ده ' + money(weekDed.total) + ' (لو كتبت غيره بيتعدّل، مش بيتحسب مرتين).' : '.') + '</p></div>';
+      }
+    }
+
+    /* ---------- كارت السلفة ---------- */
+    var loanCard = '<div class="card"><div class="loanbox">' +
+      (loan.total > 0
+        ? '<div class="loanrow"><b>عليه سلفة</b><b>الرصيد ' + money(loan.remaining) + '</b></div>' +
+          '<div class="loansub">أصلها ' + money(loan.total) + ' · اتخصم منها ' + money(loan.deducted) + '</div>'
+        : '<div class="loanrow"><b>مفيش سلفة</b></div>' +
+          '<div class="loansub">رصيد قائم — مفيش أقساط ومفيش خصم لوحده، والخصم بتكتبه بإيدك وقت ما تحب.</div>') +
+      '<div class="loanactions"><button class="btn small" data-act="loan-new" data-id="' + wid + '">＋ سلفة جديدة</button>' +
+      '<button class="btn small" data-act="loans">سجل السلف</button></div></div></div>';
+
+    /* ---------- تفاصيل الأيام (مطوية) ---------- */
+    var openDays = !!(S.stmtOpen && S.stmtOpen.days);
+    var daysFold = '<button class="more" data-act="st-toggle" data-v="days"><span>تفاصيل الأيام والحساب (' +
+      fmt(preDays) + ' حضر · ' + fmt(absDays) + ' غاب)</span><span class="chev">' + (openDays ? '⌄' : '›') + '</span></button>';
+    if (openDays) daysFold += calcBlock + '<div class="stblock stdays">' + dayHtml + '</div>';
+
     var html = '<div class="sheet stsheet"><h2>كشف ' + esc(w.name) + '</h2>' +
-      '<p class="note">أسبوع ' + esc(C.weekLabel(ws)) + ' · ' + esc(workerSub(w)) + ' · للعرض فقط، نفس أرقام كشف الطباعة.</p>' +
-      summary +
-      (crewBits ? '<div class="stblock">' + crewBits + '</div>' : '') +
-      '<div class="stblock stdays">' + dayHtml + '</div>' +
-      '<div class="stblock">' +
-        '<div class="stline"><span>شغل البلاط</span><b>' + money(r.tileAmt) + '</b></div>' +
-        '<div class="stline"><span>الإنترلوك (شير + يوميات)</span><b>' + money(C.R(r.interShare + r.interDaily)) + '</b></div>' +
-        '<div class="stline"><span>العربية</span><b>' + money(r.truckAmt) + '</b></div>' +
-        ((r.extras || r.crewExtras) ? '<div class="stline"><span>بنود إضافية</span><b>' + money(C.R(r.extras + r.crewExtras)) + '</b></div>' : '') +
-        '<div class="stline tot"><span>الإجمالي</span><b>' + money(r.gross) + '</b></div>' +
-        '<div class="stline"><span>المصاريف</span><b>' + (r.advances ? '− ' + money(r.advances) : money(0)) + '</b></div>' +
-        (r.carriedIn > 0 ? '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>− ' + money(r.carriedIn) + '</b></div>' : '') +
-        (r.carriedIn < 0 ? '<div class="stline"><span>مرحّل له من الأسبوع اللي فات</span><b>+ ' + money(-r.carriedIn) + '</b></div>' : '') +
-        (r.carriedIn ? '' : '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>' + money(0) + '</b></div>') +
-        '<div class="stline tot net"><span>الصافي</span><b>' + money(r.net) + '</b></div>' +
-        (r.settled ? '<div class="stline"><span>المدفوع</span><b>− ' + money(r.paid) + '</b></div>' : '') +
-        (r.settled ? (Math.abs(r.settleDiff) < 0.5 ? '<div class="stline okline"><span>مطابق — خلص</span><b>✓</b></div>'
-          : (r.settleDiff > 0 ? '<div class="stline carryout"><span>باقي له، بيتحول للأسبوع الجاي</span><b>' + money(r.settleDiff) + '</b></div>'
-                              : '<div class="stline okline"><span>خد زيادة، بتتخصم من الأسبوع الجاي</span><b>' + money(-r.settleDiff) + '</b></div>')) : '') +
-        (!r.settled && r.carriedOut ? '<div class="stline carryout"><span>عجز بيتحول للأسبوع الجاي (مش خصم من حد تاني)</span><b>' + money(r.carriedOut) + '</b></div>' : '') +
-      '</div>' +
+      '<p class="note">أسبوع ' + esc(C.weekLabel(ws)) + ' · ' + esc(workerSub(w)) + ' · قراءة من حساب الأسبوع نفسه.</p>' +
+      '<div class="hero"><div class="hlbl">' + (remain > 0.5 ? 'الباقي عليه' : (remain < -0.5 ? 'خد زيادة' : 'خلص حسابه')) + '</div>' +
+        '<div class="hnum">' + money(Math.abs(remain)) + '</div>' +
+        '<div class="hsub">' + esc(heroSub) + '</div></div>' +
+      payCard + loanFold + loanCard + daysFold +
       '<div class="actions"><button class="btn" data-act="edit" data-id="' + wid + '">تعديل بيانات العامل</button>' +
       '<button class="btn wide" data-act="close">قفل</button></div></div>';
+    openModal(html);
+    stmtPayLive();
+  }
+
+  /* الفرق بين اللي كتبته والصافي — بيتحدّث وانت بتكتب، من غير ما الصفحة تنط */
+  function stmtPayLive() {
+    var el = document.getElementById('st-pay');
+    var out = document.getElementById('st-diff');
+    var split = document.getElementById('st-split');
+    if (!el || !out || !S.stmtWid) return;
+    var ws = C.weekStartOf(S.date);
+    var r = C.computeWeek(DB, ws).rows[S.stmtWid];
+    if (!r) return;
+    var remain = stmtRemainOf(r);
+    var v = Number(el.value || 0);
+    if (!v) { out.textContent = ''; out.className = 'paydiff'; if (split) split.hidden = true; return; }
+    var diff = C.R(remain - v);
+    if (Math.abs(diff) < 0.5) {
+      out.textContent = 'تمام — ده الباقي بالظبط، الحساب هيخلص';
+      out.className = 'paydiff ok';
+      if (split) split.hidden = true;
+      return;
+    }
+    out.textContent = diff > 0
+      ? 'دفعت ' + fmt(v) + ' من ' + fmt(remain) + ' — الباقي عليه ' + fmt(diff) + ' ج'
+      : 'دفعت ' + fmt(v) + ' — زيادة ' + fmt(-diff) + ' ج';
+    out.className = 'paydiff' + (diff > 0 ? ' under' : ' over');
+    if (split) split.hidden = false;
+    Array.prototype.forEach.call(split.querySelectorAll('.chip'), function (b) {
+      b.classList.toggle('on', b.dataset.v === S.payMode);
+    });
+  }
+
+  /* ---------- سجل السلف: تاريخ بس ---------- */
+  function openLoanHistory() {
+    var led = C.loanLedger(DB);
+    var html = '<div class="sheet stsheet"><h2>سلف العمال</h2>' +
+      '<p class="note">سجل تاريخي — بيتسجل لوحده مع كل خصم. مفيش أقساط ومفيش خصم تلقائي.</p>' +
+      '<div class="hero loantop"><div class="hlbl">متبقي على العمال</div><div class="hnum">' + money(led.remaining) + '</div>' +
+      '<div class="hsub">' + fmt(led.workers) + ' عامل · اتسلف ' + money(led.total) + ' · اتخصم ' + money(led.deducted) + '</div></div>';
+    if (!led.rows.length) html += '<p class="empty">مفيش سلف مسجّلة.</p>';
+    led.rows.forEach(function (row) {
+      html += '<div class="led"><div class="ledhead"><span class="nm">' + esc(row.name) + '</span>' +
+        '<span class="ledrem' + (row.remaining > 0 ? ' due' : '') + '">' + (row.remaining > 0 ? 'متبقي ' + money(row.remaining) : 'خلص ✓') + '</span></div>';
+      row.entries.forEach(function (e) {
+        html += '<div class="li"><span class="dt">' + C.shortDate(e.date) + '</span>' +
+          '<span class="lb">' + (e.kind === 'loan' ? 'اتسلف' : 'خصم من حسابه') + '</span>' +
+          '<span class="amt' + (e.kind === 'deduct' ? ' ded' : '') + '">' + (e.kind === 'deduct' ? '− ' : '') + fmt(e.amount) + '</span>' +
+          '<button class="del" data-act="' + (e.kind === 'loan' ? 'del-loan' : 'del-loand') + '" data-id="' + e.id + '">حذف</button></div>';
+      });
+      html += '<div class="li bal"><span class="lb">الرصيد</span><span class="amt">' + fmt(row.remaining) + '</span></div></div>';
+    });
+    html += '<div class="actions"><button class="btn primary wide" data-act="loan-new">＋ سلفة جديدة</button>' +
+      '<button class="btn wide" data-act="close">قفل</button></div></div>';
+    openModal(html);
+  }
+
+  /* ---------- سلفة جديدة ---------- */
+  function openLoanForm(wid) {
+    var opts = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); })
+      .map(function (x) { return '<option value="' + x.id + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+    var html = '<div class="sheet"><h2>سلفة جديدة</h2>' +
+      '<p class="note">رصيد قائم على العامل — مفيش أقساط ومفيش خصم لوحده. وقت ما تحب تخصم، بتكتب المبلغ في كشف حسابه.</p>' +
+      '<label class="fl">العامل<select id="loan-w">' + opts + '</select></label>' +
+      '<label class="fl">المبلغ<input id="loan-amount" type="number" inputmode="decimal" placeholder="0"></label>' +
+      '<label class="fl">التاريخ<input id="loan-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">ملاحظة (اختياري)<input id="loan-note" placeholder="مثلاً: سلفة شخصية"></label>' +
+      '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
+      '<button class="btn primary" data-act="save-loan">حفظ</button></div></div>';
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById('loan-amount'); if (el) el.focus(); }, 60);
+  }
+
+  /* ---------- كشف حساب الطقم (قراءة فقط) ---------- */
+  function openCrewStatement(cid) {
+    var ws = C.weekStartOf(S.date);
+    var week = C.computeWeek(DB, ws);
+    var c = week.crews[cid];
+    if (!c) { alert('الطقم مش موجود'); return; }
+    var prodTxt = (c.products || []).filter(function (p) { return p.metres; })
+      .map(function (p) { return p.name + ' ' + fmt(p.metres) + ' متر بـ ' + fmt(p.rate) + ' جنيه'; }).join(' · ');
+
+    var rowsHtml = '';
+    var dedTotal = 0;
+    var membersLeft = 0;
+    c.shareLines.forEach(function (m) {
+      var row = week.rows[m.id] || {};
+      var adv = row.advances || 0, ld = row.loanDeduct || 0, ex = row.crewExtras || 0;
+      var amount = m.present ? C.R(m.share + ex) : 0;
+      var left = C.R(amount - adv - ld);
+      dedTotal = C.R(dedTotal + adv + ld);
+      membersLeft = C.R(membersLeft + left);
+      var bits = [];
+      if (!m.present) bits.push('غايب');
+      else bits.push('نصيبه ' + fmt(m.share) + (ex ? ' + بند ' + fmt(ex) : ''));
+      if (adv) bits.push('مصاريف ' + fmt(adv));
+      if (ld) bits.push('خصم سلفة ' + fmt(ld));
+      rowsHtml += '<div class="cmrow"><div class="cmname">' + esc(m.name) + '</div>' +
+        '<div class="cmleft' + (left < 0 ? ' neg' : '') + '">' + (m.present ? money(left) : '—') + '</div>' +
+        '<div class="cmsub">' + esc(bits.join(' · ')) + '</div></div>';
+    });
+    c.dailyLines.forEach(function (m) {
+      var row = week.rows[m.id] || {};
+      var adv = row.advances || 0, ld = row.loanDeduct || 0;
+      var left = C.R(m.amount - adv - ld);
+      dedTotal = C.R(dedTotal + adv + ld);
+      membersLeft = C.R(membersLeft + left);
+      var bits = ['يومية ' + fmt(m.days) + ' يوم'];
+      if (adv) bits.push('مصاريف ' + fmt(adv));
+      if (ld) bits.push('خصم سلفة ' + fmt(ld));
+      rowsHtml += '<div class="cmrow"><div class="cmname">' + esc(m.name) + '</div>' +
+        '<div class="cmleft' + (left < 0 ? ' neg' : '') + '">' + money(left) + '</div>' +
+        '<div class="cmsub">' + esc(bits.join(' · ')) + '</div></div>';
+    });
+    c.outsideLines.forEach(function (x) {
+      membersLeft = C.R(membersLeft + x.amount);
+      rowsHtml += '<div class="cmrow"><div class="cmname">' + esc(x.name) + '</div>' +
+        '<div class="cmleft">' + money(x.amount) + '</div>' +
+        '<div class="cmsub">من بره الطقم · ' + C.dayName(x.date) + ' ' + C.shortDate(x.date) + '</div></div>';
+    });
+
+    var pres = c.shareLines.filter(function (m) { return m.present; });
+    var per = '—';
+    if (pres.length) {
+      var same = pres.every(function (m) { return Math.abs(m.share - pres[0].share) < 0.5; });
+      per = same ? money(pres[0].share) : 'متفاوت';
+    }
+    var crewAll = C.R(c.total + c.dailyWages + c.outsideWages + (c.extras || 0));
+    var payLeft = C.R(crewAll - dedTotal);
+
+    var html = '<div class="sheet stsheet crewsheet"><h2>كشف طقم ' + esc(c.name) + '</h2>' +
+      '<p class="note">أسبوع ' + esc(C.weekLabel(ws)) + ' · قراءة فقط — أي تعديل في قسم العمال بيبان هنا على طول.</p>' +
+      '<div class="hero"><div class="hlbl">شغل الطقم في الأسبوع</div><div class="hnum">' + money(c.total) + '</div>' +
+        '<div class="hsub">' + esc(prodTxt || 'مفيش أمتار مسجّلة') + '</div></div>' +
+      '<div class="cstrip">' +
+        '<div class="csb"><span>يوميات اتدفعت</span><b>' + money(c.dailyWages) + '</b></div>' +
+        '<div class="csb"><span>للقسمة</span><b>' + money(c.remainder) + '</b></div>' +
+        '<div class="csb"><span>نصيب الفرد</span><b>' + per + '</b></div></div>' +
+      '<div class="card"><div class="cardhead"><h2>أعضاء الطقم</h2><span class="hint">' + fmt(c.shareLines.length + c.dailyLines.length) + ' عضو</span></div>' +
+        (rowsHtml || '<p class="empty">مفيش أعضاء مسجّلين الأسبوع ده.</p>') + '</div>' +
+      '<div class="card ctotals">' +
+        '<div class="ctrow"><span>إجمالي الطقم في الأسبوع</span><b>' + money(crewAll) + '</b></div>' +
+        '<div class="ctrow"><span>اتاخد مصاريف وخصم سلفة</span><b class="amber">− ' + money(dedTotal) + '</b></div>' +
+        '<div class="ctrow tot"><span>الباقي يتدفع</span><b>' + money(payLeft) + '</b></div>' +
+        '<p class="note">إجمالي الطقم = شغل الأمتار + يوميات الأعضاء + اللي من بره. الأرقام دي من نفس حساب الأسبوع — مفيش حاجة محسوبة هنا لوحدها.</p></div>' +
+      '<div class="actions"><button class="btn wide" data-act="close">قفل</button></div></div>';
     openModal(html);
   }
 
@@ -3509,15 +3770,7 @@
           }).join('');
           qlist.hidden = !hits.length;
         }
-        if (!hits.length) return;
-        var hit = hits[0];
-        var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
-        var rw = btn ? btn.closest('.attrow2') : null;
-        if (rw) {
-          Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
-          rw.classList.add('hl');
-          try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e3) {}
-        }
+        /* النتايج بس تحت الخانة — مفيش نزول تلقائي وانت بتكتب */
         break;
       }
       case 'daysearch-pick': {
@@ -4274,6 +4527,85 @@
         else { DB.workers = DB.workers.filter(function (x) { return x.id !== mwD.id; }); }
         save(); S.flash = 'اتشال من الشهري'; render(); break;
       }
+      case 'st-toggle': {
+        S.stmtOpen = S.stmtOpen || {};
+        S.stmtOpen[t.dataset.v] = !S.stmtOpen[t.dataset.v];
+        openWorkerStatement(S.stmtWid);
+        break;
+      }
+      case 'st-mode': {
+        S.payMode = t.dataset.v;
+        Array.prototype.forEach.call(document.querySelectorAll('#st-split .chip'), function (b) {
+          b.classList.toggle('on', b.dataset.v === S.payMode);
+        });
+        break;
+      }
+      case 'st-pay': {
+        var widP = S.stmtWid;
+        if (!widP) break;
+        var wsP = C.weekStartOf(S.date);
+        var rP = C.computeWeek(DB, wsP).rows[widP];
+        if (!rP) break;
+        var amtP = Number((document.getElementById('st-pay') || {}).value || 0);
+        if (!amtP || amtP <= 0) { alert('اكتب المبلغ اللي دفعته'); return; }
+        var remP = C.R(rP.net - (rP.settled ? rP.paid : 0));
+        var diffP = C.R(remP - amtP);
+        DB.payouts = DB.payouts || [];
+        DB.payouts.push({ id: uid('po'), workerId: widP, week: wsP, date: S.date, amount: amtP,
+                          closes: Math.abs(diffP) >= 0.5 && S.payMode === 'close' });
+        save();
+        S.payMode = null;
+        openWorkerStatement(widP);
+        break;
+      }
+      case 'st-deduct': {
+        var widD = S.stmtWid;
+        if (!widD) break;
+        var wsD = C.weekStartOf(S.date);
+        var loanD = C.loanBook(DB, widD);
+        var prevD = C.loanDeductInWeek(DB, widD, wsD);
+        var amtD = Number((document.getElementById('st-loan') || {}).value || 0);
+        var roomD = C.R(loanD.remaining + prevD.total);
+        if (!isFinite(amtD) || amtD < 0) { alert('المبلغ مش صح'); return; }
+        if (amtD > roomD + 0.001) { alert('الخصم أكبر من رصيد السلفة — الرصيد ' + money(roomD)); return; }
+        DB.loanDeductions = (DB.loanDeductions || []).filter(function (d) {
+          return !(d.workerId === widD && C.weekOfLoanDeduct(d) === wsD);
+        });
+        if (amtD > 0) {
+          var loanFirst = loanD.loans[0];
+          DB.loanDeductions.push({ id: uid('ld'), workerId: widD, loanId: loanFirst ? loanFirst.id : '',
+                                   week: wsD, date: S.date, amount: amtD });
+        }
+        save();
+        openWorkerStatement(widD);
+        break;
+      }
+      case 'loans': openLoanHistory(); break;
+      case 'loan-new': openLoanForm(t.dataset.id || null); break;
+      case 'save-loan': {
+        var lw = (document.getElementById('loan-w') || {}).value;
+        var la = Number((document.getElementById('loan-amount') || {}).value || 0);
+        var ldt = (document.getElementById('loan-date') || {}).value || S.date;
+        var ln = ((document.getElementById('loan-note') || {}).value || '').trim();
+        if (!lw || !workerById(lw)) { alert('اختار العامل'); return; }
+        if (!la || la <= 0) { alert('اكتب مبلغ السلفة'); return; }
+        DB.loans = DB.loans || [];
+        DB.loans.push({ id: uid('ln'), workerId: lw, date: ldt, amount: la, note: ln });
+        save();
+        if (S.stmtWid === lw) openWorkerStatement(lw); else openLoanHistory();
+        break;
+      }
+      case 'del-loan': {
+        if (!confirm('تحذف السلفة وكل خصوماتها؟')) break;
+        DB.loans = (DB.loans || []).filter(function (l) { return l.id !== t.dataset.id; });
+        DB.loanDeductions = (DB.loanDeductions || []).filter(function (d) { return d.loanId !== t.dataset.id; });
+        save(); openLoanHistory(); break;
+      }
+      case 'del-loand': {
+        DB.loanDeductions = (DB.loanDeductions || []).filter(function (d) { return d.id !== t.dataset.id; });
+        save(); openLoanHistory(); break;
+      }
+      case 'crew-stmt': openCrewStatement(t.dataset.id); break;
       case 'pay-sheet': openPayoutSheet(t.dataset.id); break;
       case 'po-quick': { var pq = document.getElementById('po-amount'); if (pq) pq.value = t.dataset.v; break; }
       case 'save-payout': {
@@ -4286,7 +4618,9 @@
       }
       case 'del-payout': {
         DB.payouts = (DB.payouts || []).filter(function (p) { return p.id !== t.dataset.id; });
-        save(); openPayoutSheet(S.payoutWid); break;
+        save();
+        if (S.stmtWid) openWorkerStatement(S.stmtWid); else openPayoutSheet(S.payoutWid);
+        break;
       }
       case 'msheet': openMonthlySheet(t.dataset.id); break;
       case 'mmonth': {
@@ -4312,6 +4646,14 @@
       }
       case 'edit': openWorkerForm(t.dataset.id); break;
       case 'wstmt': openWorkerStatement(t.dataset.id); break;
+      case 'wsearch-pick': {
+        var wl2 = document.getElementById('w-list');
+        if (wl2) { wl2.hidden = true; wl2.innerHTML = ''; }
+        var wi2 = document.getElementById('wsearch');
+        if (wi2) wi2.value = '';
+        openWorkerStatement(t.dataset.id);
+        break;
+      }
       case 'close': S.entry = null; S.form = null; closeModal(); break;
       case 'save-worker': saveWorker(); break;
       case 'worker-off': {
@@ -4422,9 +4764,9 @@
     var d = dayData(S.date, true);
     if (S.tab === 'settings' && S.setSub && ['rate', 'set', 'crew-name', 'prod-name', 'extra-name'].indexOf(act) !== -1) markDirty();
     if (act === 'daysearch') {
-      /* خانة البحث في العربية/اليومية: قايمة نتايج تحت الخانة + تروح لمربع العامل وتعلّمه */
+      /* خانة البحث في شاشة اليوم: قايمة نتايج تحت الخانة بس — الصفحة مش بتتحرك وانت بتكتب.
+         النزول لمربع العامل بيحصل لما تدوس على الاسم من القايمة. */
       var qd = String(t.value || '').trim();
-      Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
       var qlist = document.getElementById('q-day-list');
       var qhits = qd ? activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; }).slice(0, 6) : [];
       if (qlist) {
@@ -4435,17 +4777,9 @@
         }).join('');
         qlist.hidden = !qhits.length;
       }
-      if (!qd) return;
-      if (!qhits.length) return;
-      var hit = qhits[0];
-      var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
-      var rw = btn ? btn.closest('.attrow2') : null;
-      if (rw) {
-        rw.classList.add('hl');
-        try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e5) {}
-      }
       return;
     }
+    if (act === 'st-pay-live') { stmtPayLive(); return; }
     if (act === 'picksearch') {
       var qv = String(t.value || '').trim();
       var box = t.closest('.sheet') || document;
@@ -4473,10 +4807,18 @@
       var blk = t.closest('.crewblock') || t.closest('.sheet') || t.parentElement;
       crewSumNow(blk, ccid);
     } else if (act === 'wsearch') {
+      /* بحث العمال: نتايج تحت الخانة بس — الصفحة والليستة مش بتتحرك وانت بتكتب */
       var q = t.value.trim();
-      document.querySelectorAll('.wrow').forEach(function (row) {
-        row.style.display = (!q || (row.dataset.name || '').indexOf(q) !== -1) ? '' : 'none';
-      });
+      var wl = document.getElementById('w-list');
+      var whits = q ? DB.workers.filter(function (x) { return (x.name || '').indexOf(q) !== -1; }).slice(0, 6) : [];
+      if (wl) {
+        wl.innerHTML = whits.map(function (x) {
+          return '<button class="sritem" data-act="wsearch-pick" data-id="' + x.id + '">' +
+            '<span class="srn">' + esc(x.name) + '</span>' +
+            '<span class="srp">' + esc(workerSub(x) || '') + '</span></button>';
+        }).join('');
+        wl.hidden = !whits.length;
+      }
     }
   });
 
