@@ -4260,7 +4260,7 @@
         if (!confirm('آخر تأكيد: مفيش رجوع بعد المسح غير بنسخة احتياطية.')) return;
         DB = emptyDB(); window.__AG.DB = DB; save(); render();
         /* المسح المتعمّد لازم يوصل للسحابة، عشان ما ترجعش البيانات لوحدها */
-        if (window.Cloud && window.Cloud.state.user) window.Cloud.push(DB, Date.now());
+        if (window.Cloud && window.Cloud.state.user) window.Cloud.push(DB, Date.now(), { confirmed: true });
         break;
       }
       case 'print': printSheet(); break;
