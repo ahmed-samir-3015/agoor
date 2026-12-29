@@ -1252,18 +1252,7 @@
       others.map(function (x) {
         return '<button class="chip' + (partners.indexOf(x.id) !== -1 ? ' on' : '') + '" data-act="tw-partner" data-v="' + x.id + '">' + esc(x.name) + '</button>';
       }).join('') + '</div></div>' +
-      '<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل إضافية ▾') + '</button>' +
-      '<div class="edetails' + (more ? '' : ' hidden') + '">' +
-      '<p class="note">أي فرد أرضية بيخدم الصانع اللي في السطر بيتحسب معاه بأمتار السطر، وبيتضاف لوحده.</p>' +
-      (partners.length ? '<div class="fl"><span class="lbl">مرحلة كل واحد (جلي/تنعيم)</span><div class="chips">' +
-        [wid].concat(partners).map(function (pid) {
-          var pw = workerById(pid); if (!pw) return '';
-          var cur2 = (S.tw.stages && S.tw.stages[pid]) || role;
-          return '<span class="stgwrp"><span class="stgname">' + esc(pw.name) + '</span>' +
-            '<button class="chip' + (cur2 === 'gali' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="gali">جلي</button>' +
-            '<button class="chip' + (cur2 === 'taneem' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="taneem">تنعيم</button></span>';
-        }).join('') + '</div></div>' : '') +
-      (partners.length ? '<div class="fl"><span class="lbl">حساب اللي معاه</span>' +
+            (partners.length ? '<div class="fl"><span class="lbl">حساب اللي معاه</span>' +
         partners.map(function (pid) {
           var pw = workerById(pid); if (!pw) return '';
           var wg0 = (S.tw.wages || {})[pid] || null;
@@ -1277,6 +1266,17 @@
             (on0 !== 'metres' ? bigNum('tw-pwage-' + pid, 'يوميته', amt0, 'ج', 'اليومية دي بدل أمتاره.') : '') +
             '</div>';
         }).join('') + '</div>' : '') +
+'<button class="morebtn" data-act="tw-more">' + (more ? 'إخفاء التفاصيل ▲' : 'تفاصيل إضافية ▾') + '</button>' +
+      '<div class="edetails' + (more ? '' : ' hidden') + '">' +
+      '<p class="note">أي فرد أرضية بيخدم الصانع اللي في السطر بيتحسب معاه بأمتار السطر، وبيتضاف لوحده.</p>' +
+      (partners.length ? '<div class="fl"><span class="lbl">مرحلة كل واحد (جلي/تنعيم)</span><div class="chips">' +
+        [wid].concat(partners).map(function (pid) {
+          var pw = workerById(pid); if (!pw) return '';
+          var cur2 = (S.tw.stages && S.tw.stages[pid]) || role;
+          return '<span class="stgwrp"><span class="stgname">' + esc(pw.name) + '</span>' +
+            '<button class="chip' + (cur2 === 'gali' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="gali">جلي</button>' +
+            '<button class="chip' + (cur2 === 'taneem' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="taneem">تنعيم</button></span>';
+        }).join('') + '</div></div>' : '') +
       (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
         '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
         '<button class="chip' + (split === 'full' ? ' on' : '') + '" data-act="tw-split" data-v="full">كل واحد ياخد الأمتار كاملة</button>' +
@@ -1287,6 +1287,12 @@
       '<button class="btn" data-act="close">إلغاء</button></div></div>';
     openModal(html);
     setTimeout(function () { var el = document.getElementById('tw-metres'); if (el && !el.value) el.focus(); }, 80);
+  }
+
+  /* دوسة تانية على أي زرار متعلم بتشيله — بترجع للقيمة الافتراضية */
+  function tog(cur, v, dflt) {
+    if (cur === v) return (dflt === undefined ? '' : dflt);
+    return v;
   }
 
   function readTileForm() {
@@ -1447,6 +1453,7 @@
     }
 
     var html = '<div class="sheet entry"><h2>' + (existing ? 'تعديل يومية العامل' : 'يومية عامل') + '</h2>' +
+      (place ? '' : '<p class="note">اختار القسم الأول — بلاط / إنترلوك / عربية / يومية.</p>') +
       '<label class="fl">العامل<select id="e-worker">' + optgroups(list, wid, true, place) + '</select></label>';
 
     /* القسم ظاهر فوق: بيفضل زي ما هو، ويغيّره بلمسة */
@@ -1534,6 +1541,7 @@
 
   function saveEntry() {
     var st = S.entry; if (!st) return;
+    if (!st.place) { alert('اختار القسم الأول (بلاط / إنترلوك / عربية / يومية).'); return; }
     var d = dayData(S.date, true);
     var sel = document.getElementById('e-worker');
     var wid = sel ? sel.value : st.workerId;
@@ -3400,6 +3408,15 @@
       }
       case 'edit-entry': S.entry = null; openEntry(t.dataset.id); break;
       case 'entry-place': {
+        /* دوسة تانية على القسم المتعلم بتشيله — ولازم يختار قبل الحفظ */
+        readEntryNum();
+        var epv = t.dataset.v;
+        var epCur = (S.entry && S.entry.place) || '';
+        S.entry.place = (epCur === epv) ? '' : epv;
+        openEntry(S.entry.workerId);
+        break;
+      }
+      case 'entry-place-old': {
         /* من سطر البلاط كمان: القسم بيتغيّر من نفس المكان */
         if (document.getElementById('tw-worker')) { S.entry = { workerId: (S.tw && S.tw.workerId) || null, place: t.dataset.v, more: true }; S.tw = null; }
         else { readEntryNum(); S.entry.place = t.dataset.v; }
@@ -3412,7 +3429,12 @@
         d.tileWork = (d.tileWork || []).filter(function (r) { return r.id !== t.dataset.id; });
         save(); S.tw = null; closeModal(); render(); break;
       }
-      case 'tw-role': { readTileForm(); S.tw.role = t.dataset.v; S.tw.roleTouched = true; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-role': {
+        readTileForm();
+        var wRole = workerById(S.tw.workerId) || {};
+        S.tw.role = tog(S.tw.role, t.dataset.v, C.payRole(wRole.defRole) || 'gali');
+        S.tw.roleTouched = true; openTileSheet(S.tw.recId, S.tw.workerId); break;
+      }
       case 'tw-partner': {
         readTileForm();
         var pp = S.tw.partners || [];
@@ -3427,12 +3449,12 @@
         S.tw.wages = S.tw.wages || {};
         var pwid = t.dataset.w, pv = t.dataset.v || 'metres';
         var pcur = S.tw.wages[pwid] || {};
-        S.tw.wages[pwid] = { amount: (pcur.amount === undefined ? '' : pcur.amount), on: pv };
+        S.tw.wages[pwid] = { amount: (pcur.amount === undefined ? '' : pcur.amount), on: tog(pcur.on || 'metres', pv, 'metres') };
         openTileSheet(S.tw.recId, S.tw.workerId); break;
       }
       case 'tw-wageon': {
         readTileForm();
-        S.tw.wageOn = t.dataset.v || 'metres';
+        S.tw.wageOn = tog(S.tw.wageOn || 'metres', t.dataset.v || 'metres', 'metres');
         var wgNow = document.getElementById('tw-wage');
         S.tw.wages = S.tw.wages || {};
         if (S.tw.wageOn !== 'metres' && wgNow && Number(wgNow.value) > 0) S.tw.wages[S.tw.workerId] = { amount: Number(wgNow.value), on: S.tw.wageOn };
@@ -3452,11 +3474,12 @@
         }
         break;
       }
-      case 'tw-split': { readTileForm(); S.tw.split = t.dataset.v === 'full' ? 'full' : 'half'; openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-split': { readTileForm(); S.tw.split = tog(S.tw.split, t.dataset.v === 'full' ? 'full' : 'half', 'half'); openTileSheet(S.tw.recId, S.tw.workerId); break; }
       case 'tw-stage': {
         readTileForm();
         S.tw.stages = S.tw.stages || {};
-        S.tw.stages[t.dataset.w] = t.dataset.v;
+        var stw = t.dataset.w, stv = t.dataset.v;
+        if (S.tw.stages[stw] === stv) delete S.tw.stages[stw]; else S.tw.stages[stw] = stv;
         openTileSheet(S.tw.recId, S.tw.workerId); break;
       }
       case 'save-tilework': saveTileWork(); break;
@@ -3470,9 +3493,25 @@
         openTileSheet(null, null, t.dataset.role || null);
         break;
       }
-      case 'entry-role': readEntryNum(); S.entry.role = t.dataset.v; openEntry(S.entry.workerId); break;
-      case 'entry-crew': readEntryNum(); S.entry.crewId = t.dataset.v; openEntry(S.entry.workerId); break;
-      case 'entry-takhlee': readEntryNum(); S.entry.takhlee = t.dataset.v === '1'; openEntry(S.entry.workerId); break;
+      case 'entry-role': {
+        readEntryNum();
+        var ew0 = workerById(S.entry.workerId) || {};
+        S.entry.role = tog(S.entry.role, t.dataset.v, C.payRole(ew0.defRole) || 'gali');
+        openEntry(S.entry.workerId); break;
+      }
+      case 'entry-crew': {
+        /* دوسة تانية على الطقم المتعلم بتشيله */
+        readEntryNum();
+        var ecv = t.dataset.v || '';
+        S.entry.crewId = (ecv !== '' && ecv === S.entry.crewId) ? '' : ecv;
+        openEntry(S.entry.workerId); break;
+      }
+      case 'entry-takhlee': {
+        readEntryNum();
+        var tkv = t.dataset.v === '1';
+        S.entry.takhlee = (!!S.entry.takhlee === tkv) ? false : tkv;
+        openEntry(S.entry.workerId); break;
+      }
       case 'entry-charge': {
         /* لليوم ده بس — الافتراضي الأسبوعي بيفضل زي ما هو */
         readEntryNum();
@@ -4215,7 +4254,7 @@
         S.form = null; closeModal(); render(); break;
       }
       case 'f-place': { S.form = readForm(); S.form.defPlace = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
-      case 'f-role': { S.form = readForm(); S.form.defRole = t.dataset.v; openWorkerForm(S.editing, S.form); break; }
+      case 'f-role': { S.form = readForm(); S.form.defRole = tog(S.form.defRole, t.dataset.v, sectionDefaultRole()); openWorkerForm(S.editing, S.form); break; }
       case 'f-crew': {
         /* دوسة تانية على الطقم المختار بتشيله — يبقى «بدون طقم» */
         S.form = readForm();
