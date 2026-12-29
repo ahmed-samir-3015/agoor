@@ -571,7 +571,9 @@
             /* طريقة الحساب بتتسجل مع اليوم نفسه، عشان تغيير نوع العامل مايغيّرش أسابيع قديمة */
             var tmode = en.pay || ((w.payType || 'daily') === 'trip' ? 'trip' : 'daily');
             if (tmode === 'trip') return;   /* النقلات بتتحسب من سجل النقلات */
-            var tdr = rateFor(w, rates, 'driver', weekStart);
+            var tdr0 = en.rate;
+            var tdr = (tdr0 === null || tdr0 === undefined || tdr0 === '') ? rateFor(w, rates, 'driver', weekStart) : Number(tdr0);
+            if (!isFinite(tdr) || tdr < 0) tdr = rateFor(w, rates, 'driver', weekStart);
             row.truckDays++; if (!ei) row.days++;
             row.truckAmt = R(row.truckAmt + tdr);
             lines.truck.push({ date: dateStr, workerId: wid, name: w.name, kind: 'daily', rate: tdr, days: 1, amount: tdr });
@@ -662,7 +664,13 @@
 
     var ov = (db.overrides && db.overrides[weekStart]) || {};
     var frozen = (db.frozen && db.frozen[weekStart]) || {};
-    var ovShare = ov.shares || {};
+    var ovShare = {};
+    Object.keys(db.overrides || {}).forEach(function (k0) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k0)) return;
+      var v0 = db.overrides[k0];
+      if (v0 !== null && v0 !== undefined && v0 !== '') ovShare[k0] = v0;
+    });
+    Object.keys(ov.shares || {}).forEach(function (k0) { ovShare[k0] = ov.shares[k0]; });
     var ovCrew = ov.crews || {};
     var byId = {};
     (db.workers || []).forEach(function (w) { byId[w.id] = w; });
@@ -835,7 +843,10 @@
 
       var pres = c.shareLines.filter(function (m) { return m.present; });
       if (pres.length) {
-        var typed = pres.filter(function (m) { return m.hasShare; });
+        var typed = pres.filter(function (m) {
+          var c1 = ovShare[m.id];
+          return m.hasShare || (c1 !== null && c1 !== undefined && c1 !== '');
+        });
         var used = 0;
         typed.forEach(function (m) {
           var custom = ovShare[m.id];
@@ -849,7 +860,7 @@
           m.share = R(val);
           used = R(used + m.share);
         });
-        var rest = pres.filter(function (m) { return !m.hasShare; });
+        var rest = pres.filter(function (m) { return typed.indexOf(m) === -1; });
         if (rest.length) {
           var restShares = splitEven(R(c.remainder - used), rest.length);
           rest.forEach(function (m, i) { m.share = restShares[i]; });
@@ -891,7 +902,10 @@
         var line = { label: x.label, amount: amt, shares: [], owner: null };
         var pres = c.shareLines.filter(function (m) { return m.present; });
         if (pres.length) {
-          var typed = pres.filter(function (m) { return m.hasShare; });
+          var typed = pres.filter(function (m) {
+          var c1 = ovShare[m.id];
+          return m.hasShare || (c1 !== null && c1 !== undefined && c1 !== '');
+        });
           if (typed.length) {
             var used = 0;
             typed.forEach(function (m) {
@@ -899,7 +913,7 @@
               m.extra = R((m.extra || 0) + val); used = R(used + val);
               line.shares.push({ id: m.id, name: m.name, amount: val });
             });
-            var rest = pres.filter(function (m) { return !m.hasShare; });
+            var rest = pres.filter(function (m) { return typed.indexOf(m) === -1; });
             if (rest.length) {
               var restEx = splitEven(R(amt - used), rest.length);
               rest.forEach(function (m, i) { m.extra = R((m.extra || 0) + restEx[i]); line.shares.push({ id: m.id, name: m.name, amount: restEx[i] }); });

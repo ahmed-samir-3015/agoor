@@ -2965,6 +2965,7 @@
       if (line.rate !== undefined && line.rate !== null) e.rate = line.rate;
       if (line.note) e.note = line.note;
       if (line.pay) e.pay = line.pay;
+      if (line.takhlee) e.takhlee = true;
       return e;
     }
     e.more = e.more || [];
@@ -2973,6 +2974,7 @@
     if (ex) {
       if (line.rate !== undefined && line.rate !== null) ex.rate = line.rate;
       if (line.note) ex.note = line.note;
+      if (line.takhlee) ex.takhlee = true;
       return ex;
     }
     var add = { place: line.place };
@@ -3141,7 +3143,10 @@
   function openShareEdit(wid) {
     var w = workerById(wid) || {};
     var crews = (DB.settings.crews || []).filter(function (c) { return c.id === (w.crewId || ''); });
-    var cur = (DB.overrides || {})[wid];
+    var wkS = C.weekStartOf(S.date);
+    var curO = (DB.overrides || {})[wkS];
+    var cur = (curO && curO.shares) ? curO.shares[wid] : undefined;
+    if (cur === undefined) cur = (DB.overrides || {})[wid];
     openModal('<div class="sheet"><h2>نصيب ' + esc(w.name || '') + ' في الطقم</h2>' +
       '<p class="note">اكتب نصيبه بالجنيه بالظبط زي ما تحب. لو مسحت الرقم بيرجع لحساب الطقم لوحده.</p>' +
       '<label class="fl">النصيب بالجنيه<input id="sh-amount" type="number" inputmode="decimal" value="' + (cur === undefined || cur === null || cur === '' ? '' : num(cur)) + '" placeholder="فاضي = حساب الطقم"></label>' +
@@ -3426,7 +3431,23 @@
         /* دوسة تانية على القسم المتعلم بتشيله — ولازم يختار قبل الحفظ */
         readEntryNum();
         var epv = t.dataset.v;
-        var epCur = (S.entry && S.entry.place) || '';
+        if (!S.entry) {
+          if (!S.tw) break;
+          if (epv === 'tile') break;
+          var epw0 = S.tw.workerId || null;
+          if (epv === 'daily') {
+            var fw1 = workerById(epw0);
+            S.tw = null; openFreeDayForm();
+            var fn1 = document.getElementById('fd-name');
+            if (fn1 && fw1) fn1.value = fw1.name;
+            break;
+          }
+          S.entry = { workerId: epw0, place: epv };
+          S.tw = null;
+          openEntry(S.entry.workerId);
+          break;
+        }
+        var epCur = S.entry.place || '';
         S.entry.place = (epCur === epv) ? '' : epv;
         openEntry(S.entry.workerId);
         break;
@@ -3784,13 +3805,18 @@
         var sw = t.dataset.w;
         var sv = (document.getElementById('sh-amount') || {}).value;
         DB.overrides = DB.overrides || {};
-        if (sv === '' || sv === null || sv === undefined) delete DB.overrides[sw];
-        else DB.overrides[sw] = Number(sv);
+        var wkO = C.weekStartOf(S.date);
+        DB.overrides[wkO] = DB.overrides[wkO] || {};
+        DB.overrides[wkO].shares = DB.overrides[wkO].shares || {};
+        if (sv === '' || sv === null || sv === undefined) delete DB.overrides[wkO].shares[sw];
+        else DB.overrides[wkO].shares[sw] = Number(sv);
         save(); closeModal(); render(); break;
       }
       case 'sh-clear': {
         var cw2 = t.dataset.w;
         DB.overrides = DB.overrides || {};
+        var wkC = C.weekStartOf(S.date);
+        if (DB.overrides[wkC] && DB.overrides[wkC].shares) delete DB.overrides[wkC].shares[cw2];
         delete DB.overrides[cw2];
         save(); closeModal(); render(); break;
       }
