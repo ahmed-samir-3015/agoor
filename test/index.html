@@ -19,7 +19,7 @@
 <script>
 /* لو المتصفح فاتح نسخة قديمة من الكاش، نعيد التحميل مرة واحدة على النسخة الجديدة */
 (function () {
-  var V = "95";
+  var V = "99";
   try {
     fetch('index.html?cb=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
       var m = /data-build="(\d+)"/.exec(t);
