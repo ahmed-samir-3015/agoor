@@ -1209,7 +1209,10 @@
     var metres = useDraft ? st.metres : (rec ? rec.metres : '');
     var partners = (useDraft ? (st.partners || []) : (rec ? (rec.workers || []).slice(1) : [])) || [];
     /* المقشطة: كل واحد على السطر بياخد الأمتار كاملة بمرحلته (جلي/تنعيم) */
-    var split = (useDraft ? st.split : (rec && rec.split)) || 'half';
+    /* «كل واحد ياخد الأمتار كاملة» مالهاش معنى على سطر عامل واحد —
+       أول ما يبقى عليه أكتر من واحد بيرجع للتقسيم بالتساوي */
+    var split0 = (useDraft ? st.split : (rec && rec.split)) || 'half';
+    var split = (!useDraft && rec && (rec.workers || []).length <= 1) ? 'half' : split0;
     partners = partners.filter(function (id) { return id !== wid && workerById(id); });
     var stages0 = useDraft ? (st.stages || {}) : ((rec && rec.stages) || {});
     var wages0 = (useDraft ? (st.wages || {}) : ((rec && rec.wages) || {}));
@@ -1217,6 +1220,7 @@
     var wageOn0 = (st && st.wageOn) ? st.wageOn : ((wages0[wid] && wages0[wid].on) ? wages0[wid].on : 'metres');
     S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split, stages: stages0,
              wages: wages0, amounts: amounts0, wageOn: wageOn0,
+             splitTouched: useDraft ? !!st.splitTouched : false,
              roleTouched: useDraft ? !!st.roleTouched : !!rec };
     var rates = C.defaultRates(DB, weekOfDate());
     var others = list.filter(function (x) { return x.id !== wid; });
@@ -1352,15 +1356,17 @@
     if (mnEl && String(mnEl.value).trim() !== '' && isFinite(Number(mnEl.value))) {
       amounts[st.workerId] = Number(mnEl.value);
     }
+    var splitSave = st.split;
+    if (workers.length > 1 && splitSave === 'full' && !st.splitTouched) splitSave = 'half';
     if (st.recId) {
       var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
       if (rec) {
-        rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = st.split; rec.stages = st.stages || {};
+        rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = splitSave; rec.stages = st.stages || {};
         if (Object.keys(wages).length) rec.wages = wages; else delete rec.wages;
         if (Object.keys(amounts).length) rec.amounts = amounts; else delete rec.amounts;
       }
     } else {
-      var recNew = { id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: st.split, stages: st.stages || {} };
+      var recNew = { id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: splitSave, stages: st.stages || {} };
       if (Object.keys(wages).length) recNew.wages = wages;
       if (Object.keys(amounts).length) recNew.amounts = amounts;
       d.tileWork.push(recNew);
@@ -3064,7 +3070,7 @@
     var recId;
     if (same) { recId = same.id; }
     else {
-      var rec = { id: uid('tw'), role: pr, metres: 0, workers: [wid], split: 'full', stages: {}, other: true };
+      var rec = { id: uid('tw'), role: pr, metres: 0, workers: [wid], split: 'half', stages: {}, other: true };
       dd.tileWork.push(rec);
       recId = rec.id;
     }
@@ -3474,7 +3480,7 @@
         }
         break;
       }
-      case 'tw-split': { readTileForm(); S.tw.split = tog(S.tw.split, t.dataset.v === 'full' ? 'full' : 'half', 'half'); openTileSheet(S.tw.recId, S.tw.workerId); break; }
+      case 'tw-split': { readTileForm(); S.tw.split = tog(S.tw.split, t.dataset.v === 'full' ? 'full' : 'half', 'half'); S.tw.splitTouched = true; openTileSheet(S.tw.recId, S.tw.workerId); break; }
       case 'tw-stage': {
         readTileForm();
         S.tw.stages = S.tw.stages || {};
@@ -3891,7 +3897,7 @@
         var otSame = (otD.tileWork || []).filter(function (r1) {
           return r1.role === C.payRole(otRole) && (r1.workers || []).indexOf(otW.id) !== -1;
         })[0];
-        if (!otSame) otD.tileWork.push({ id: uid('tw'), role: C.payRole(otRole), metres: 0, workers: [otW.id], split: 'full', stages: {}, other: true });
+        if (!otSame) otD.tileWork.push({ id: uid('tw'), role: C.payRole(otRole), metres: 0, workers: [otW.id], split: 'half', stages: {}, other: true });
         save(); closeModal(); render(); break;
       }
       case 'crew-add-loose': {
