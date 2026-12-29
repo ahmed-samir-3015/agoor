@@ -2041,7 +2041,7 @@
   function renderWorkers() {
     var html = '';
     if (S.flash) { html += '<div class="flash">' + esc(S.flash) + '</div>'; S.flash = null; }
-    html += '<div class="searchrow"><input id="wsearch" placeholder="دوّر على اسم" data-act="wsearch"></div>';
+    html += '<div class="searchrow"><input id="wsearch" placeholder="دوّر على اسم" data-act="wsearch" autocomplete="off"><div class="sresult" id="w-list" hidden></div></div>';
     var act = DB.workers.filter(function (w) { return w.active !== false; });
     var off = DB.workers.filter(function (w) { return w.active === false; });
     html += '<section class="card"><header class="cardhead"><h2>العمال</h2><span class="hint">' + act.length + ' عامل</span></header>';
@@ -3509,15 +3509,7 @@
           }).join('');
           qlist.hidden = !hits.length;
         }
-        if (!hits.length) return;
-        var hit = hits[0];
-        var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
-        var rw = btn ? btn.closest('.attrow2') : null;
-        if (rw) {
-          Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
-          rw.classList.add('hl');
-          try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e3) {}
-        }
+        /* النتايج بس تحت الخانة — مفيش نزول تلقائي وانت بتكتب */
         break;
       }
       case 'daysearch-pick': {
@@ -4312,6 +4304,14 @@
       }
       case 'edit': openWorkerForm(t.dataset.id); break;
       case 'wstmt': openWorkerStatement(t.dataset.id); break;
+      case 'wsearch-pick': {
+        var wl2 = document.getElementById('w-list');
+        if (wl2) { wl2.hidden = true; wl2.innerHTML = ''; }
+        var wi2 = document.getElementById('wsearch');
+        if (wi2) wi2.value = '';
+        openWorkerStatement(t.dataset.id);
+        break;
+      }
       case 'close': S.entry = null; S.form = null; closeModal(); break;
       case 'save-worker': saveWorker(); break;
       case 'worker-off': {
@@ -4422,9 +4422,9 @@
     var d = dayData(S.date, true);
     if (S.tab === 'settings' && S.setSub && ['rate', 'set', 'crew-name', 'prod-name', 'extra-name'].indexOf(act) !== -1) markDirty();
     if (act === 'daysearch') {
-      /* خانة البحث في العربية/اليومية: قايمة نتايج تحت الخانة + تروح لمربع العامل وتعلّمه */
+      /* خانة البحث في شاشة اليوم: قايمة نتايج تحت الخانة بس — الصفحة مش بتتحرك وانت بتكتب.
+         النزول لمربع العامل بيحصل لما تدوس على الاسم من القايمة. */
       var qd = String(t.value || '').trim();
-      Array.prototype.forEach.call(document.querySelectorAll('.attrow2.hl'), function (e2) { e2.classList.remove('hl'); });
       var qlist = document.getElementById('q-day-list');
       var qhits = qd ? activeWorkers().filter(function (x) { return x.name.indexOf(qd) !== -1; }).slice(0, 6) : [];
       if (qlist) {
@@ -4434,15 +4434,6 @@
             '<span class="srp">' + esc(PLACE[x.defPlace || 'tile'] || '') + '</span></button>';
         }).join('');
         qlist.hidden = !qhits.length;
-      }
-      if (!qd) return;
-      if (!qhits.length) return;
-      var hit = qhits[0];
-      var btn = document.querySelector('[data-act="quick-w"][data-w="' + hit.id + '"]');
-      var rw = btn ? btn.closest('.attrow2') : null;
-      if (rw) {
-        rw.classList.add('hl');
-        try { window.scrollBy(0, rw.getBoundingClientRect().top - 140); } catch (e5) {}
       }
       return;
     }
@@ -4473,16 +4464,18 @@
       var blk = t.closest('.crewblock') || t.closest('.sheet') || t.parentElement;
       crewSumNow(blk, ccid);
     } else if (act === 'wsearch') {
+      /* بحث العمال: نتايج تحت الخانة بس — الصفحة والليستة مش بتتحرك وانت بتكتب */
       var q = t.value.trim();
-      /* الصفحة تفضل مكانها وانت بتكتب — النزول بيحصل بس لما تختار الاسم */
-      var keepY = window.pageYOffset || document.documentElement.scrollTop || 0;
-      document.querySelectorAll('.wrowwrap').forEach(function (wrap) {
-        var row = wrap.querySelector('.wrow');
-        var nm = row ? (row.dataset.name || '') : '';
-        var show = !q || nm.indexOf(q) !== -1;
-        wrap.style.display = show ? '' : 'none';
-      });
-      if (Math.abs((window.pageYOffset || 0) - keepY) > 1) { try { window.scrollTo(0, keepY); } catch (eW) {} }
+      var wl = document.getElementById('w-list');
+      var whits = q ? DB.workers.filter(function (x) { return (x.name || '').indexOf(q) !== -1; }).slice(0, 6) : [];
+      if (wl) {
+        wl.innerHTML = whits.map(function (x) {
+          return '<button class="sritem" data-act="wsearch-pick" data-id="' + x.id + '">' +
+            '<span class="srn">' + esc(x.name) + '</span>' +
+            '<span class="srp">' + esc(workerSub(x) || '') + '</span></button>';
+        }).join('');
+        wl.hidden = !whits.length;
+      }
     }
   });
 
