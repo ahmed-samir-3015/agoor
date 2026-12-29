@@ -1750,12 +1750,6 @@
       '<div class="hrow"><span>اتدفع <b>' + money(paidSum) + '</b></span><span>الباقي <b>' + money(leftSum) + '</b></span></div>' +
       '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
       '<button class="btn big" data-act="print">طباعة / PDF</button></div></section>';
-    html += '<div class="numgrid">' +
-      '<div class="nbox"><span>إجمالي الأجور قبل المصاريف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
-      '<div class="nbox"><span>مصاريف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
-      '<div class="nbox"><span>صافي حساب الأسبوع</span><b>' + money(w.totals.weekNet) + '</b></div>' +
-      '<div class="nbox"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div></div>';
-
     /* الأطقم والسلف: مداخل من الحساب — كل الأرقام من نفس حساب الأسبوع */
     var crewIdsS = Object.keys(w.crews).filter(function (cid) {
       var cc = w.crews[cid];
@@ -1792,6 +1786,13 @@
       }
       quickCard += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
     }
+
+    html += '<div class="numgrid">' +
+      '<div class="nbox"><span>إجمالي الأجور قبل المصاريف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
+      '<div class="nbox"><span>مصاريف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
+      '<div class="nbox"><span>صافي حساب الأسبوع</span><b>' + money(w.totals.weekNet) + '</b></div>' +
+      '<div class="nbox"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div></div>';
+    html += quickCard;   /* كارت الأطقم والسلف: تحت الرقم الكبير والأرقام */
 
     /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
     var sm = C.weekSummary(DB, ws);
@@ -2071,7 +2072,6 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    html += quickCard;
     main.innerHTML = foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
