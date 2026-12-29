@@ -783,7 +783,8 @@ main{padding:16px 13px 0;max-width:660px}
 .chip.on small{color:#e9dcf8}
 .chip.att{min-height:34px;padding:6px 14px;font-size:12.5px}
 .chip.edit.ln{padding:4px 10px;border-radius:999px;opacity:1;font-size:11.5px;border-color:var(--line-2)}
-.chip.cm{background:#fbf8ff}
+.chip.cm:not(.on){background:#f6f0ff;border:1.5px solid #d6c4ef;color:#4b2178}
+.chip.cm.on{background:linear-gradient(135deg,#4b2178,#663a97);border-color:transparent;color:#fff}
 .del{padding:8px 10px;border-radius:10px}
 
 input,select{
