@@ -1189,7 +1189,7 @@
     openModal(html);
   }
 
-  function openTileSheet(recId, workerId, roleDef) {
+  function openTileSheet(recId, workerId, roleDef, forceOwner) {
     var d = dayData(S.date, true);
     var rec = recId ? (d.tileWork || []).filter(function (r) { return r.id === recId; })[0] : null;
     var keepTile = (rec && rec.workers) || [];
@@ -1199,7 +1199,9 @@
     var curId = recId || null;
     var st = S.tw;
     var useDraft = !!(st && st.recId === curId);
-    var wid = workerId || (useDraft && st.workerId) || (rec && (rec.workers || [])[0]) || list[0].id;
+    /* سطر مسجّل: الشاشة بتتبنى زي ما اتسجل — صاحب السطر هو اللي بيفتح مهما كان اللي دوس «تعديل» */
+    var recOwner = (rec && (rec.workers || [])[0]) || null;
+    var wid = (!forceOwner && recOwner) ? recOwner : (workerId || (useDraft && st.workerId) || recOwner || list[0].id);
     var w = workerById(wid);
     if (!w) { wid = list[0].id; w = workerById(wid); }
     /* «＋ سطر» جديد بنفس المرحلة لنفس العامل = تعديل السطر الموجود، مش تكرار */
@@ -4427,7 +4429,7 @@
       /* لو المستخدم اختار الدور بنفسه، اختياره بيفضل — غير كده الدور يتبع العامل الجديد */
       if (twW && !S.tw.roleTouched) S.tw.role = C.payRole(twW.defRole) || 'gali';
       S.tw.partners = (S.tw.partners || []).filter(function (id) { return id !== twNew; });
-      openTileSheet(S.tw.recId, twNew);
+      openTileSheet(S.tw.recId, twNew, null, true);
       return;
     }
     /* اختيار العامل في نافذة تسجيل اليوم: مالوش data-act، فلازم يتعامل قبل الفلتر */
