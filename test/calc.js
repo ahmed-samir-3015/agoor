@@ -451,7 +451,8 @@
         var m = (rec.metres === null || rec.metres === undefined || rec.metres === '') ? 0 : Number(rec.metres);
         if (!isFinite(m)) m = 0;
         /* فرد الأرضية اللي بيخدم صانع موجود في نفس السطر بياخد أمتار الصانع كاملة */
-        var helpers = tileHelpers(ids, byIdDay);
+        /* لو المستخدم هو اللي اختار اللي معاه بنفسه، منعاملهوش كفرد أرضية تلقائي */
+        var helpers = rec.manual ? [] : tileHelpers(ids, byIdDay);
         var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
         var shares = (rec.split === 'full') ? null : splitEven(m, sharers.length);
         var parts = [];

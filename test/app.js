@@ -1221,6 +1221,7 @@
     S.tw = { recId: recId || null, workerId: wid, role: role, metres: metres, partners: partners, split: split, stages: stages0,
              wages: wages0, amounts: amounts0, wageOn: wageOn0,
              splitTouched: useDraft ? !!st.splitTouched : false,
+             touched: useDraft ? !!st.touched : false,
              roleTouched: useDraft ? !!st.roleTouched : !!rec };
     var rates = C.defaultRates(DB, weekOfDate());
     var others = list.filter(function (x) { return x.id !== wid; });
@@ -1362,11 +1363,12 @@
       var rec = (d.tileWork || []).filter(function (r) { return r.id === st.recId; })[0];
       if (rec) {
         rec.role = st.role; rec.metres = st.metres; rec.workers = workers; rec.split = splitSave; rec.stages = st.stages || {};
+        rec.manual = !!st.touched;
         if (Object.keys(wages).length) rec.wages = wages; else delete rec.wages;
         if (Object.keys(amounts).length) rec.amounts = amounts; else delete rec.amounts;
       }
     } else {
-      var recNew = { id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: splitSave, stages: st.stages || {} };
+      var recNew = { id: uid('tw'), role: st.role, metres: st.metres, workers: workers, split: splitSave, stages: st.stages || {}, manual: !!st.touched };
       if (Object.keys(wages).length) recNew.wages = wages;
       if (Object.keys(amounts).length) recNew.amounts = amounts;
       d.tileWork.push(recNew);
