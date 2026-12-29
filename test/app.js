@@ -1762,10 +1762,11 @@
       return cc.metres || cc.members.length || cc.dailyLines.length || cc.outsideLines.length;
     });
     var led = C.loanLedger(DB);
+    var quickCard = '';
     if (crewIdsS.length || led.rows.length) {
-      html += '<section class="card menucard">';
+      quickCard = '<section class="card menucard">';
       if (crewIdsS.length) {
-        html += '<header class="cardhead"><h2>كشف حساب الأطقم</h2><span class="hint">قراءة فقط</span></header>';
+        quickCard += '<header class="cardhead"><h2>كشف حساب الأطقم</h2><span class="hint">قراءة فقط</span></header>';
         crewIdsS.forEach(function (cid) {
           var cc = w.crews[cid];
           var crewDed = 0;
@@ -1778,18 +1779,18 @@
             crewDed = C.R(crewDed + (rr.advances || 0) + (rr.loanDeduct || 0));
           });
           var crewAll = C.R(cc.total + cc.dailyWages + cc.outsideWages + (cc.extras || 0));
-          html += '<button class="mrow" data-act="crew-stmt" data-id="' + cid + '">' +
+          quickCard += '<button class="mrow" data-act="crew-stmt" data-id="' + cid + '">' +
             '<span class="nm">' + esc(cc.name) + '</span>' +
             '<span class="mg">' + fmt(cc.metres) + ' م · ' + money(cc.total) + '</span>' +
             '<span class="ml">يتدفع ' + money(C.R(crewAll - crewDed)) + '</span></button>';
         });
       }
       if (led.rows.length) {
-        html += '<button class="mrow" data-act="loans"><span class="nm">سلف العمال</span>' +
+        quickCard += '<button class="mrow" data-act="loans"><span class="nm">سلف العمال</span>' +
           '<span class="mg">' + fmt(led.workers) + ' عامل</span>' +
           '<span class="ml">متبقي ' + money(led.remaining) + '</span></button>';
       }
-      html += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
+      quickCard += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
     }
 
     /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
@@ -2070,7 +2071,7 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
+    main.innerHTML = quickCard + foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
   function freezePastWeek(ws) {
