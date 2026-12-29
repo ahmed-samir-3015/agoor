@@ -1263,6 +1263,20 @@
             '<button class="chip' + (cur2 === 'gali' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="gali">جلي</button>' +
             '<button class="chip' + (cur2 === 'taneem' ? ' on' : '') + '" data-act="tw-stage" data-w="' + pid + '" data-v="taneem">تنعيم</button></span>';
         }).join('') + '</div></div>' : '') +
+      (partners.length ? '<div class="fl"><span class="lbl">حساب اللي معاه</span>' +
+        partners.map(function (pid) {
+          var pw = workerById(pid); if (!pw) return '';
+          var wg0 = (S.tw.wages || {})[pid] || null;
+          var on0 = (wg0 && wg0.on) ? wg0.on : 'metres';
+          var amt0 = (wg0 && wg0.amount !== undefined && wg0.amount !== '') ? wg0.amount : '';
+          return '<div class="pwrow"><div class="pwname">' + esc(pw.name) + '</div>' +
+            '<div class="chips">' +
+            [['metres', 'بأمتاره'], ['fixed', 'يومية رقم ثابت'], ['partner', 'يومية تتخصم من اللي معاه'], ['factory', 'يومية على المصنع']].map(function (o) {
+              return '<button class="chip' + (o[0] === on0 ? ' on' : '') + '" data-act="tw-pwageon" data-w="' + pid + '" data-v="' + o[0] + '">' + o[1] + '</button>';
+            }).join('') + '</div>' +
+            (on0 !== 'metres' ? bigNum('tw-pwage-' + pid, 'يوميته', amt0, 'ج', 'اليومية دي بدل أمتاره.') : '') +
+            '</div>';
+        }).join('') + '</div>' : '') +
       (partners.length ? '<div class="fl"><span class="lbl">الأمتار بينهم إزاي؟</span><div class="chips">' +
         '<button class="chip' + (split !== 'full' ? ' on' : '') + '" data-act="tw-split" data-v="half">تتقسم بالتساوي</button>' +
         '<button class="chip' + (split === 'full' ? ' on' : '') + '" data-act="tw-split" data-v="full">كل واحد ياخد الأمتار كاملة</button>' +
@@ -1281,6 +1295,16 @@
     var mEl = document.getElementById('tw-metres');
     if (sel) st.workerId = sel.value;
     if (mEl) st.metres = mEl.value;
+    /* يوميات اللي معاه */
+    (st.partners || []).forEach(function (pid) {
+      var el = document.getElementById('tw-pwage-' + pid);
+      if (!el) return;
+      st.wages = st.wages || {};
+      var cur = st.wages[pid] || {};
+      cur.amount = el.value;
+      if (!cur.on) cur.on = 'metres';
+      st.wages[pid] = cur;
+    });
     S.tw = st;
     return st;
   }
@@ -1308,6 +1332,16 @@
     if ((st.role === 'gali' || st.role === 'taneem') && wOn !== 'metres' && wgEl && Number(wgEl.value) > 0) {
       wages[st.workerId] = { amount: Number(wgEl.value), on: wOn };
     }
+    /* يوميات اللي معاه: بأمتاره / رقم ثابت / تتخصم من اللي معاه / على المصنع */
+    (st.partners || []).forEach(function (pid) {
+      var rec0 = (st.wages || {})[pid] || null;
+      var on0 = (rec0 && rec0.on) || 'metres';
+      if (on0 === 'metres') return;
+      var el0 = document.getElementById('tw-pwage-' + pid);
+      var amt0 = el0 ? Number(el0.value) : Number(rec0 && rec0.amount);
+      if (!isFinite(amt0) || amt0 <= 0) return;
+      wages[pid] = { amount: amt0, on: on0 };
+    });
     var amounts = {};
     if (mnEl && String(mnEl.value).trim() !== '' && isFinite(Number(mnEl.value))) {
       amounts[st.workerId] = Number(mnEl.value);
@@ -3386,6 +3420,14 @@
         if (pi === -1) pp.push(t.dataset.v); else pp.splice(pi, 1);
         S.tw.partners = pp;
         S.tw.touched = true;
+        openTileSheet(S.tw.recId, S.tw.workerId); break;
+      }
+      case 'tw-pwageon': {
+        readTileForm();
+        S.tw.wages = S.tw.wages || {};
+        var pwid = t.dataset.w, pv = t.dataset.v || 'metres';
+        var pcur = S.tw.wages[pwid] || {};
+        S.tw.wages[pwid] = { amount: (pcur.amount === undefined ? '' : pcur.amount), on: pv };
         openTileSheet(S.tw.recId, S.tw.workerId); break;
       }
       case 'tw-wageon': {
