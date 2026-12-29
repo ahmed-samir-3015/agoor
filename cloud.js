@@ -6,7 +6,7 @@
 
   var CFG = g.AGOOR_FIREBASE || null;
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  var DOC = ['factories', 'main'];
+  var DOC = ['factories', 'main'];   /* نسخة التجربة: مستند منفصل تماماً عن factories/main */
   var META_KEY = 'agoor_sync_meta';
   var BACKUP_KEY = 'agoor_cloud_backup';
 
@@ -144,11 +144,35 @@
     });
   }
 
-  /* طلوع نسخة للسحابة */
-  function push(payload, stamp) {
+  /* طلوع نسخة للسحابة — بنقارن بالسحابة الأول، ولو الجديدة أقل شغل بنسأل المستخدم */
+  function push(payload, stamp, opts) {
     if (!db || !state.user) return Promise.resolve(false);
-    var body = { data: payload, updatedAt: Number(stamp || Date.now()), device: deviceId(), v: payload && payload.v };
-    return db.collection(DOC[0]).doc(DOC[1]).set(body).then(function () {
+    opts = opts || {};
+    var col = db.collection(DOC[0]);
+    return col.doc(DOC[1]).get().then(function (snap) {
+      var remote = snap && snap.exists ? (snap.data() || {}) : null;
+      var remoteData = remote ? (remote.data || null) : null;
+      if (!opts.confirmed && shouldConfirm(payload, remoteData)) {
+        var ok = true;
+        try {
+          ok = g.confirm('النسخة اللي معاك فيها شغل أقل من اللي في السحابة. ' +
+            'اللي في السحابة: ' + stats(remoteData).days + ' يوم و' + stats(remoteData).lines + ' سطر. ' +
+            'اللي معاك: ' + stats(payload).days + ' يوم و' + stats(payload).lines + ' سطر. ' +
+            'ترفعها فعلًا؟ (الرفع هيمسح شغل السحابة)');
+        } catch (e) { ok = true; }
+        if (!ok) {
+          state.pending = true;
+          state.lastError = 'الرفع متوقف: النسخة اللي معاك فيها شغل أقل من السحابة.';
+          notify();
+          return false;
+        }
+      }
+      return backupBeforePush(remoteData, Date.now()).then(function () {
+        var body = { data: payload, updatedAt: Number(stamp || Date.now()), device: deviceId(), v: payload && payload.v };
+        return col.doc(DOC[1]).set(body);
+      });
+    }).then(function (r) {
+      if (r === false) return false;
       setMeta({ lastSync: Date.now(), lastPush: Number(stamp || Date.now()) });
       state.status = 'signed'; state.pending = false; state.lastError = null;
       notify();
@@ -159,6 +183,48 @@
       notify();
       return false;
     });
+  }
+
+  /* كم يوم فيه شغل وكم سطر — عشان نمنع رفع نسخة أقل شغل من اللي في السحابة */
+  function stats(d) {
+    var out = { days: 0, lines: 0 };
+    var dd = (d && d.days) || {};
+    Object.keys(dd).forEach(function (k) {
+      var day = dd[k] || {};
+      var l = Object.keys(day.entries || {}).length + (day.tileWork || []).length +
+              (day.trips || []).length + Object.keys(day.crewMetres || {}).length +
+              Object.keys(day.monDays || {}).length;
+      if (l > 0) { out.days++; out.lines += l; }
+    });
+    return out;
+  }
+  /* هل النسخة الجديدة أقل شغل من اللي في السحابة؟ لو أيام أقل أو سطور أقل → محتاجة تأكيد */
+  function shouldConfirm(candidate, remoteData) {
+    if (!remoteData) return false;
+    var a = stats(candidate), b = stats(remoteData);
+    return a.days < b.days || a.lines < b.lines;
+  }
+  function dayKey(d) {
+    var t = d || new Date();
+    var mm = String(t.getMonth() + 1), dd2 = String(t.getDate());
+    if (mm.length < 2) mm = '0' + mm;
+    if (dd2.length < 2) dd2 = '0' + dd2;
+    return 'backup-' + t.getFullYear() + '-' + mm + '-' + dd2;
+  }
+  /* نسخة احتياطية يومية قبل أي رفع — آخر ٧ أيام */
+  function backupBeforePush(remoteData, stamp) {
+    if (!db || !remoteData) return Promise.resolve(false);
+    var col = db.collection(DOC[0]);
+    return col.doc(dayKey()).set({ data: remoteData, updatedAt: Number(stamp || Date.now()), note: 'نسخة تلقائية قبل الرفع' })
+      .then(function () { return col.get(); })
+      .then(function (snap) {
+        var keys = [];
+        snap.forEach(function (doc) { if (doc.id.slice(0, 7) === 'backup-') keys.push(doc.id); });
+        keys.sort();
+        var old = keys.slice(0, Math.max(0, keys.length - 7));
+        return Promise.all(old.map(function (id) { return col.doc(id).delete().catch(function () { return null; }); }));
+      })
+      .catch(function () { return false; });
   }
 
   /* بيانات فاضية؟ مفيش عمال ولا يوم فيه شغل ولا أي حركة */
@@ -255,7 +321,8 @@
   api = {
     state: state, init: init, signIn: signIn, signOut: signOut, changeCode: changeCode,
     pull: pull, push: push, syncNow: syncNow, localChanged: localChanged,
-    isBlank: isBlank, decide: decide,
+    isBlank: isBlank, decide: decide, stats: stats, shouldConfirm: shouldConfirm, dayKey: dayKey,
+    backupBeforePush: backupBeforePush, _setDb: function (x) { db = x; },
     onChange: onChange, statusText: statusText, meta: meta, setMeta: setMeta,
     backupKey: BACKUP_KEY, friendly: friendly
   };
