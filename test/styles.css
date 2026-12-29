@@ -688,6 +688,10 @@ tr.grprow.sub td { background: #faf7fd; border-right-color: #b9a6d0; font-weight
 .pwrow{margin:6px 0;padding:8px 10px;border-radius:12px;background:rgba(75,33,120,.06)}
 .pwrow .pwname{font-weight:600;margin-bottom:6px;font-size:14px}
 
+/* ===================================================================
+   v99 — تدليع الشكل (بوليش بصري)
+   نفس الحقول والزراير والترتيب والوظايف. الشكل بس.
+   =================================================================== */
 :root{
   --radius:16px;
   --radius-lg:20px;
@@ -708,6 +712,7 @@ body{
 }
 ::selection{background:rgba(75,33,120,.16)}
 
+/* الهيدر */
 .topbar{
   background:linear-gradient(135deg,#4b2178 0%,#5c2c8e 55%,#6b3fa0 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 6px 20px rgba(51,20,80,.22);
@@ -718,6 +723,7 @@ body{
 
 main{padding:16px 13px 0;max-width:660px}
 
+/* شريط الأسبوع */
 .weeknav{margin-bottom:12px}
 .navbtn{
   border:1px solid var(--line);background:#fff;border-radius:14px;
@@ -727,6 +733,7 @@ main{padding:16px 13px 0;max-width:660px}
 .weektitle{font-size:13px;color:var(--ink-soft)}
 .weektitle b{font-size:15.5px;font-weight:800;color:var(--ink);margin-top:2px}
 
+/* شرايط الأيام */
 .daystrip{gap:6px;margin-bottom:14px}
 .daychip{
   flex:1 1 calc((100% - 36px) / 7);
@@ -744,6 +751,7 @@ main{padding:16px 13px 0;max-width:660px}
 }
 .daychip:active{transform:translateY(1px)}
 
+/* الكروت */
 .card{
   border:1px solid var(--line-2);border-radius:var(--radius-lg);
   box-shadow:var(--sh-1);overflow:hidden;
@@ -753,6 +761,7 @@ main{padding:16px 13px 0;max-width:660px}
 .hint{font-size:12.5px;background:var(--green-soft);border-radius:999px;padding:3px 10px}
 .note{margin:10px 16px 12px;font-size:12.5px;line-height:1.65;color:var(--ink-soft)}
 
+/* الأزرار */
 .btn{
   border-radius:14px;border:1.5px solid var(--line);background:#fff;
   min-height:48px;font-weight:800;
@@ -769,6 +778,7 @@ main{padding:16px 13px 0;max-width:660px}
 .btn.big-save{min-height:58px;border-radius:16px;font-size:17px;letter-spacing:.1px}
 .btn.wide{border-radius:16px}
 
+/* الشرائح */
 .chip{
   min-height:36px;padding:7px 13px;border-radius:999px;
   border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px;
@@ -787,6 +797,7 @@ main{padding:16px 13px 0;max-width:660px}
 .chip.cm.on{background:linear-gradient(135deg,#4b2178,#663a97);border-color:transparent;color:#fff}
 .del{padding:8px 10px;border-radius:10px}
 
+/* المدخلات */
 input,select{
   border-radius:12px;border:1.5px solid var(--line);background:#fff;
   min-height:48px;transition:border-color .15s ease,box-shadow .15s ease;
@@ -794,6 +805,7 @@ input,select{
 input:focus,select:focus{outline:none;border-color:var(--green);box-shadow:var(--ring)}
 input::placeholder{color:#b3a9c4}
 
+/* البحث */
 .searchrow{position:relative}
 .daysrch{padding-bottom:14px}
 .daysrch input{
@@ -821,6 +833,7 @@ input::placeholder{color:#b3a9c4}
   border-radius:999px;padding:3px 10px;
 }
 
+/* قسم العمال */
 .attgrp{
   margin:16px 13px 6px;padding:7px 11px;border-radius:11px;
   font-size:12.5px;font-weight:800;letter-spacing:.1px;color:#4b2a72;
@@ -840,6 +853,7 @@ input::placeholder{color:#b3a9c4}
   font-variant-numeric:tabular-nums;
 }
 
+/* كارت العامل */
 .attrow2{
   border:1px solid var(--line-2);border-radius:16px;background:#fff;
   padding:10px 12px;margin:7px 0;box-shadow:var(--sh-1);
@@ -860,6 +874,7 @@ input::placeholder{color:#b3a9c4}
 .arectxt{font-size:12.5px;color:var(--ink-soft);font-weight:700}
 .agab{margin-top:8px;font-size:12.5px;color:var(--red);font-weight:800}
 
+/* سطور الفلوس */
 .wlines{margin:9px 0 2px;padding-top:7px;border-top:1px solid #f5f0fa}
 .wline{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -885,10 +900,12 @@ input::placeholder{color:#b3a9c4}
 .wtot{background:#f6f1fb;color:#4b2a72}
 .wnet{background:var(--green-soft);color:var(--green-dark)}
 
+/* المصاريف */
 .advrow{padding:11px 16px;font-size:14px;border-top:1px solid #f5f0fa}
 .advrow b{color:var(--amber);font-variant-numeric:tabular-nums}
 .advrow.sumtotal{background:#faf6ff}
 
+/* الشيتات / البوب أب */
 .modal{background:rgba(24,16,38,.5);backdrop-filter:blur(2px)}
 .modal-card{
   border-radius:26px 26px 0 0;
@@ -916,6 +933,7 @@ input::placeholder{color:#b3a9c4}
 .pwrow{border-radius:14px;padding:10px 12px;background:rgba(75,33,120,.055);border:1px solid #eee7f8}
 .pwrow .pwname{font-weight:800;font-size:13.5px;margin-bottom:8px;color:#4b2a72}
 
+/* الحساب وكشف العامل */
 .prow{padding:10px 14px;border-top:1px solid #f5f0fa}
 .prow .nm{font-size:15px;font-weight:800}
 .prow .amt{font-variant-numeric:tabular-nums;font-weight:800}
@@ -923,6 +941,7 @@ input::placeholder{color:#b3a9c4}
 .stsum .ssb{border-radius:14px;box-shadow:var(--sh-1)}
 .stline{font-variant-numeric:tabular-nums}
 
+/* شريط التابات */
 .tabbar{
   background:rgba(255,255,255,.96);
   backdrop-filter:blur(10px);
@@ -931,11 +950,13 @@ input::placeholder{color:#b3a9c4}
 }
 .tab.on{color:var(--green);font-weight:800}
 
+/* لمسات */
 .card,.attrow2,.stday,.sheet .btn{ -webkit-tap-highlight-color:transparent }
 @media (prefers-reduced-motion:reduce){
+  *{transition:none !important}
 }
 
-
+/* فوتر الشيتات ثابت — الحفظ والإلغاء دايماً ظاهرين تحت */
 .big-save{
   position:sticky;bottom:74px;z-index:4;margin-bottom:10px;
   box-shadow:0 10px 22px -8px rgba(75,33,120,.45),0 -10px 18px -10px rgba(29,24,38,.22);
@@ -945,3 +966,64 @@ input::placeholder{color:#b3a9c4}
   padding:10px 0 calc(6px + env(safe-area-inset-bottom));margin-top:10px;
   border-top:1px solid var(--line-2);box-shadow:0 -12px 18px -12px rgba(29,24,38,.28);
 }
+
+/* ===================================================================
+   v102 — كشف العامل الجديد + كارت السلفة + سلف العمال + كشف الطقم
+   نفس الحقول والزراير، الترتيب اللي اتوافق عليه بس.
+   =================================================================== */
+.sheet .more{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  background:#fff;border:1px solid var(--line);border-radius:14px;
+  padding:13px 14px;margin:10px 0;font:inherit;font-size:14px;font-weight:700;
+  color:var(--green);text-align:right;
+}
+.sheet .more .chev{color:#9a90ad;font-weight:800}
+.paycard{padding:14px}
+.mklbl{display:block;font-size:13px;color:var(--ink-soft);font-weight:700;margin:0 0 8px}
+.paydiff{margin-top:9px;font-size:13px;font-weight:800;line-height:1.5}
+.paydiff.ok{color:#1f7a4d}
+.paydiff.under{color:var(--amber)}
+.paydiff.over{color:var(--red)}
+.paysplit{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.paysplit .chip{flex:1;min-width:130px;min-height:44px;font-size:12.5px}
+.paybtn{margin-top:12px}
+.paybtn .btn{margin:0;width:100%}
+.paydone{background:#e9f6ee;color:#1f7a4d;border:1px solid #cfe9da;border-radius:12px;
+  padding:12px 14px;font-size:14px;font-weight:800;margin-bottom:8px}
+.loanin{display:flex;gap:8px;align-items:stretch}
+.loanin input{max-width:140px}
+.loanin .btn{white-space:nowrap;min-height:46px}
+.loanbox{display:flex;flex-direction:column;gap:6px}
+.loanrow{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.loansub{font-size:12.5px;color:var(--ink-soft);line-height:1.6}
+.loanactions{display:flex;gap:8px;margin-top:8px}
+.loanactions .btn{flex:1}
+/* سلف العمال */
+.loantop{margin-bottom:12px}
+.led{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.ledhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px}
+.ledhead .nm{font-size:15.5px;font-weight:800}
+.ledrem{font-size:13px;font-weight:800;color:var(--ink-soft)}
+.ledrem.due{color:var(--red)}
+.led .li{display:flex;align-items:center;gap:8px;font-size:13px;padding:7px 0;border-bottom:1px dashed #eee9f4}
+.led .li:last-child{border-bottom:0}
+.led .li .dt{color:var(--ink-soft);font-size:12px;min-width:46px}
+.led .li .lb{flex:1}
+.led .li .amt{font-weight:800}
+.led .li .amt.ded{color:#1f7a4d}
+.led .li.bal{font-weight:800;border-top:1px solid var(--line);border-bottom:0;margin-top:2px}
+/* كشف الطقم */
+.cstrip{display:flex;gap:8px;margin:10px 0 12px}
+.cstrip .csb{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 4px;text-align:center}
+.cstrip .csb span{display:block;font-size:11px;color:var(--ink-soft)}
+.cstrip .csb b{font-size:16px}
+.cmrow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 14px;border-top:1px solid #efe9f6}
+.cmrow .cmname{font-size:15px;font-weight:700}
+.cmrow .cmleft{font-size:15px;font-weight:800;color:#1f7a4d;white-space:nowrap}
+.cmrow .cmleft.neg{color:var(--red)}
+.cmrow .cmsub{grid-column:1/-1;font-size:12px;color:var(--ink-soft)}
+.ctotals{padding:12px 14px}
+.ctrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0}
+.ctrow .amber{color:var(--amber)}
+.ctrow.tot{font-weight:800;border-top:1px solid var(--line);margin-top:4px;padding-top:8px;font-size:16px}
+.menucard .mrow{border-top:1px solid #efe9f6}
