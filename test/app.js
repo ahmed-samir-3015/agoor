@@ -965,7 +965,8 @@
     if (!isFinite(m)) m = 0;
     var byIdMap = {};
     ids.forEach(function (id) { byIdMap[id] = workerById(id); });
-    var helpers = C.tileHelpers(ids, byIdMap);
+    /* نفس قاعدة الحساب: اللي المستخدم اختاره بنفسه مش فرد أرضية تلقائي */
+    var helpers = rec.manual ? [] : C.tileHelpers(ids, byIdMap);
     var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
     var shares = (rec.split === 'full') ? null : C.splitEven(m, sharers.length);
     var each = (rec.split === 'full') ? m : (shares.length ? shares[0] : m);
