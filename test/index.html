@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=104">
+<link rel="stylesheet" href="styles.css?v=105">
 </head>
-<body data-build="104">
+<body data-build="105">
 <div id="app">
   <header class="topbar">
     <img class="brandlogo" src="../logo.png" alt="">
@@ -48,9 +48,22 @@
 <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
 <div id="printRoot" class="print-only"></div>
 
+<script>
+/* نسخة التجربة: ذاكرة محلية منفصلة تمامًا عن نسخة الإنتاج، عشان أي تجربة ما تلمسش بيانات الجهاز الحقيقية */
+window.AGOOR_KEY = 'agoor_test_v2';
+window.AGOOR_OLDKEY = 'agoor_test_v1';
+/* تصليح مرة واحدة: النسخ القديمة من الصفحة دي كانت بتكتب في نفس مكان نسخة الإنتاج */
+try {
+  if (!localStorage.getItem('agoor_fix_local1')) {
+    localStorage.removeItem('agoor_v2');
+    localStorage.removeItem('agoor_sync_meta');
+    localStorage.setItem('agoor_fix_local1', '1');
+  }
+} catch (e) {}
+</script>
 <script src="firebase-config.js"></script>
 <script src="cloud.js"></script>
-<script src="calc.js?v=104"></script>
-<script src="app.js?v=104"></script>
+<script src="calc.js?v=105"></script>
+<script src="app.js?v=105"></script>
 </body>
 </html>
