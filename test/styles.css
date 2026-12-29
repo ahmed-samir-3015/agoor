@@ -793,7 +793,7 @@ input,select{
 input:focus,select:focus{outline:none;border-color:var(--green);box-shadow:var(--ring)}
 input::placeholder{color:#b3a9c4}
 
-.daysrch{padding-bottom:14px}
+.daysrch{position:relative;padding-bottom:14px}
 .daysrch input{
   border-radius:16px;min-height:50px;padding:13px 16px;
   box-shadow:var(--sh-1);background:#fff;
