@@ -967,14 +967,18 @@
     ids.forEach(function (id) { byIdMap[id] = workerById(id); });
     /* نفس قاعدة الحساب: اللي المستخدم اختاره بنفسه مش فرد أرضية تلقائي */
     var helpers = rec.manual ? [] : C.tileHelpers(ids, byIdMap);
-    var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
+    var onWageD = ids.filter(function (id) {
+      var wg1 = (rec.wages || {})[id];
+      return wg1 && Number(wg1.amount) > 0 && wg1.on && wg1.on !== 'metres';
+    });
+    var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1 && onWageD.indexOf(id) === -1; });
     var shares = (rec.split === 'full') ? null : C.splitEven(m, sharers.length);
     var each = (rec.split === 'full') ? m : (shares.length ? shares[0] : m);
     var total = 0;
     var parts = ids.map(function (id) {
       var w = workerById(id);
       var isHelper = helpers.indexOf(id) !== -1;
-      var mm = isHelper ? m : (shares ? shares[sharers.indexOf(id)] : m);
+      var mm = isHelper ? m : (onWageD.indexOf(id) !== -1 ? 0 : (shares ? shares[sharers.indexOf(id)] : m));
       var ownStage = (rec.stages && rec.stages[id]) ? rec.stages[id] : null;
       var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
       var amt = C.R(mm * C.rateFor(w, rates, role, ws));

@@ -453,7 +453,12 @@
         /* فرد الأرضية اللي بيخدم صانع موجود في نفس السطر بياخد أمتار الصانع كاملة */
         /* لو المستخدم هو اللي اختار اللي معاه بنفسه، منعاملهوش كفرد أرضية تلقائي */
         var helpers = rec.manual ? [] : tileHelpers(ids, byIdDay);
-        var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1; });
+        /* اللي على يومية مش بياخد نصيب من الأمتار — الأمتار تفضل لصاحب السطر */
+        var onWage = ids.filter(function (id) {
+          var wg0 = (rec.wages || {})[id];
+          return wg0 && Number(wg0.amount) > 0 && wg0.on && wg0.on !== 'metres';
+        });
+        var sharers = ids.filter(function (id) { return helpers.indexOf(id) === -1 && onWage.indexOf(id) === -1; });
         var shares = (rec.split === 'full') ? null : splitEven(m, sharers.length);
         var parts = [];
         ids.forEach(function (wid) {
@@ -467,7 +472,7 @@
           var role = isHelper ? (w.defRole || 'ardiya') : (ownStage || rec.role || w.defRole || 'gali');
           role = payRole(role);          /* المقشطة: المرحلة هي اللي بتحدد السعر */
           var rate = rateFor(w, rates, role, weekStart);
-          var mm = isHelper ? m : (shares ? shares[sharers.indexOf(wid)] : m);
+          var mm = isHelper ? m : (onWage.indexOf(wid) !== -1 ? 0 : (shares ? shares[sharers.indexOf(wid)] : m));
           var wage = (rec.wages || {})[wid] || null;
           var amt = R(mm * rate);
           /* يومية على السطر بدل الأمتار: رقم ثابت / على اللي شغال معاه / على المصنع */
