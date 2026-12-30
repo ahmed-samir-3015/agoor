@@ -1811,8 +1811,8 @@
 
     /* حساب العمال: صف لكل عامل — الضغط على الاسم بيفتح كشفه */
     var payRows = w.list.filter(function (r) { return r.net !== 0 || r.paid || r.carriedIn !== 0; });
-    html += '<section class="card"><header class="cardhead"><h2>حساب العمال</h2><span class="hint">دوس على الاسم يفتح كشفه</span></header>';
-    if (!payRows.length) html += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
+    var workerCard = '<section class="card"><header class="cardhead"><h2>حساب العمال</h2><span class="hint">دوس على الاسم يفتح كشفه</span></header>';
+    if (!payRows.length) workerCard += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
     var payWorkers = payRows.map(function (r) { return workerById(r.id); }).filter(Boolean);
     var payRowOf = {};
     payRows.forEach(function (r) {
@@ -1824,8 +1824,8 @@
         '<span class="pmg">' + money(r.net) + (r.settled ? ' · اتدفع ' + fmt(r.paid) + ' ج' : '') + '</span>' +
         chip + '</button>';
     });
-    html += groupedRows(payWorkers, function (ww) { return payRowOf[ww.id] || ''; });
-    html += '</section>';
+    workerCard += groupedRows(payWorkers, function (ww) { return payRowOf[ww.id] || ''; });
+    workerCard += '</section>';
 
     /* الطباعة وتسجيل الدفع: تحت قايمة العمال عشان أعلى الشاشة يفضل زي الموكاب */
     html += '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
@@ -2090,7 +2090,7 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = foldCards(html, [], ['كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
+    main.innerHTML = workerCard + foldCards(html, [], ['كشف حساب الأطقم', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
   function freezePastWeek(ws) {
