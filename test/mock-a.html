@@ -45,6 +45,15 @@
   .fold span.v{font-size:10px;background:#f0e9f9;color:var(--green);border-radius:8px;padding:2px 7px;margin-right:auto;margin-left:8px;font-weight:700}
   .fold i{color:var(--soft);font-style:normal}
   .note{font-size:10px;color:var(--soft);text-align:center;margin-top:6px}
+  .fold.open{display:block;padding:0;overflow:hidden}
+  .fold.open .fhead{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .fold.open .fhead b{font-size:13px}
+  .fold.open .fhead span.v{font-size:10px;background:#f0e9f9;color:var(--green);border-radius:8px;padding:2px 7px;font-weight:700}
+  .trow{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #f1ecf7;font-size:12.5px;font-weight:700}
+  .trow:last-child{border-bottom:0}
+  .trow .t{flex:1}
+  .trow .a{font-size:11.5px;color:var(--soft);font-weight:800}
+  .trow .c{color:var(--soft);font-size:13px}
 </style>
 </head>
 <body>
@@ -63,7 +72,7 @@
     </div>
 
     <div class="two">
-      <div class="box"><span>سلف وخصومات</span><b>750 ج</b></div>
+      <div class="box"><span>مصاريف</span><b>750 ج</b></div>
       <div class="box"><span>عمال لهم فلوس</span><b>21 من 22</b></div>
     </div>
 
@@ -76,11 +85,35 @@
       <div class="wrow"><span class="nm">مصطفى</span><span class="amt">1,040</span><span class="paid">اتدفع 0</span><span class="chip">باقي 1,040</span></div>
     </div>
 
-    <div class="btns"><div class="btn p">سجّل دفع</div><div class="btn">طباعة / PDF</div></div>
+    <div class="btns"><div class="btn p">طباعة / PDF</div></div>
 
+    <div class="fold"><span class="v">12 قسم</span><span>تفاصيل الأسبوع</span><i>›</i></div>
     <div class="fold"><span class="v">للعرض فقط</span><span>حصيلة الأسبوع</span><i>›</i></div>
     <div class="fold"><span class="v">ديسمبر 2026</span><span>الرواتب الشهرية</span><i>›</i></div>
     <div class="note">مفيش أي كارت تاني في الشاشة — بس اللي فوق ده.</div>
+  </div>
+
+<div class="phone">
+  <div class="tb">نفس الشاشة — «تفاصيل الأسبوع» مفتوحة</div>
+  <div class="hd"><div><b>أجور المصنع</b><small>مصنع الأميرة</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+    <div class="note" style="margin:0 0 10px">تحت زرار الطباعة بالظبط — الطيّة مقفولة، ولما يفتحها تطلع سطور مضغوطة زي دي (مفيش كروت كبيرة ولا سكرول طويل):</div>
+    <div class="fold open">
+      <div class="fhead"><b>تفاصيل الأسبوع</b><span class="v">12 قسم</span></div>
+      <div class="trow"><span class="t">كشف حساب الأطقم</span><span class="a">قراءة فقط</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">شغل الجمعة</span><span class="a">مفيش</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">مصنع البلاط</span><span class="a">14,220 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">مصنع الإنترلوك</span><span class="a">21,300 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">مصاريف على المصنع</span><span class="a">1,200 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">العربية</span><span class="a">900 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">بنود إضافية</span><span class="a">350 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">بنود المصنع</span><span class="a">500 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">عمال اليوم الواحد</span><span class="a">1,400 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">يوميات الشهري</span><span class="a">2,100 ج</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">كشف كل عامل</span><span class="a">22 عامل</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">تفاصيل الحساب</span><span class="a">إجمالي الأسبوع</span><span class="c">›</span></div>
+    </div>
+    <div class="note">الأرقام دي أمثلة للشكل بس — اللي بتطلع هي أرقام الأسبوع الحقيقي.</div>
   </div>
 </div>
 </body>

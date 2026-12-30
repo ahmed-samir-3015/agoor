@@ -1682,7 +1682,8 @@
 
   /* ---------- شاشة الحساب ---------- */
   /* يحوّل كروت الشاشة لسطور مطوية: العنوان + الرقم، والتفاصيل تفتح بالدوس */
-  function foldCards(html, openTitles, order) {
+  /* تفكيك كروت الصفحة لأجزاء: عنوان + رقم في الهينت + جسم + اللي بعد الكارت */
+  function splitCards(html) {
     var parts = html.split('<section class="card');
     var head = parts.shift();
     var chunks = parts.map(function (p) {
@@ -1696,6 +1697,44 @@
       body = body.replace(/^[^>]*><header class="cardhead">[\s\S]*?<\/header>/, '');
       return { title: title, hint: hint, body: body, rest: rest };
     });
+    return { head: head, chunks: chunks };
+  }
+
+  /* ترتيب أحمد ٣٠ ديسمبر: طيّة واحدة «تفاصيل الأسبوع» مقفولة جواها سطور مضغوطة،
+     وبعدها حصيلة الأسبوع والرواتب الشهرية مقفولين. مفيش ١٤ كارت مفتوح تحت بعض. */
+  function weekFolds(html) {
+    var sp = splitCards(html);
+    var order = ['كشف حساب الأطقم', 'شغل الجمعة', 'مصنع البلاط', 'مصنع الانترلوك', 'مصاريف على المصنع',
+                 'العربية', 'بنود إضافية', 'بنود المصنع', 'عمال اليوم الواحد', 'يوميات الشهري',
+                 'كشف كل عامل', 'تفاصيل الحساب'];
+    var detail = [], summary = [], salaries = [];
+    sp.chunks.forEach(function (c) {
+      if (c.title === 'حصيلة الأسبوع') summary.push(c);
+      else if (c.title === 'الرواتب الشهرية') salaries.push(c);
+      else detail.push(c);
+    });
+    detail.sort(function (a, b) {
+      var ia = order.indexOf(a.title), ib = order.indexOf(b.title);
+      if (ia === -1) ia = 99; if (ib === -1) ib = 99;
+      return ia - ib;
+    });
+    function shell(cls, title, hint, body, open) {
+      return '<details class="' + cls + '"' + (open ? ' open' : '') + '><summary><span class="ft">' + title + '</span>' +
+        (hint ? '<span class="fv">' + hint + '</span>' : '') + '<span class="fchev">‹</span></summary>' +
+        '<div class="fbody">' + body + '</div></details>';
+    }
+    var rows = detail.map(function (c) {
+      return shell('subfold', c.title, c.hint, c.body, false) + c.rest;
+    }).join('');
+    return sp.head +
+      shell('fold', 'تفاصيل الأسبوع', detail.length + ' أقسام', rows, false) +
+      summary.map(function (c) { return shell('fold', c.title, c.hint, c.body, false) + c.rest; }).join('') +
+      salaries.map(function (c) { return shell('fold', c.title, c.hint, c.body, false) + c.rest; }).join('');
+  }
+
+  function foldCards(html, openTitles, order) {
+    var sp = splitCards(html);
+    var head = sp.head, chunks = sp.chunks;
     if (order && order.length) {
       chunks.sort(function (a, b) {
         var ia = order.indexOf(a.title), ib = order.indexOf(b.title);
@@ -1784,7 +1823,7 @@
         });
       }
       if (led.rows.length) {
-        quickCard += '<button class="mrow" data-act="loans"><span class="nm">سلف العمال</span>' +
+        quickCard += '<button class="mrow" data-act="loans"><span class="nm">مصاريف العمال</span>' +
           '<span class="mg">' + fmt(led.workers) + ' عامل</span>' +
           '<span class="ml">متبقي ' + money(led.remaining) + '</span></button>';
       }
@@ -1806,7 +1845,7 @@
     var owedCount = w.list.filter(function (r) { return C.R(r.net - (r.paid || 0)) > 0.5; }).length;
     var allWorkersN = activeWorkers().length;
     topHtml += '<div class="numgrid">' +
-      '<div class="nbox"><span>سلف وخصومات</span><b>' + money(w.totals.advances) + '</b></div>' +
+      '<div class="nbox"><span>مصاريف</span><b>' + money(w.totals.advances) + '</b></div>' +
       '<div class="nbox"><span>عمال لهم فلوس</span><b>' + fmt(owedCount) + ' من ' + fmt(allWorkersN) + '</b></div></div>';
 
     /* حساب العمال: صف لكل عامل — الضغط على الاسم بيفتح كشفه */
@@ -1829,9 +1868,8 @@
     topHtml += workerCard;
     var html = '';
 
-    /* الطباعة وتسجيل الدفع: تحت قايمة العمال عشان أعلى الشاشة يفضل زي الموكاب */
-    html += '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
-      '<button class="btn big" data-act="print">طباعة / PDF</button></div>';
+    /* الطباعة بس: تسجيل الدفع من كشف كل عامل نفسه (طلبه ٣٠ ديسمبر: مدخل تاني للحساب ملوش لازمة) */
+    html += '<div class="hbtns"><button class="btn primary big" data-act="print">طباعة / PDF</button></div>';
 
     html += quickCard;   /* كشف حساب الأطقم — تحت حساب العمال */
 
@@ -2092,7 +2130,7 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = topHtml + foldCards(html, [], ['كشف حساب الأطقم', 'كشف كل عامل', 'تفاصيل الحساب', 'شغل الجمعة', 'مصنع البلاط', 'مصنع الانترلوك', 'مصاريف على المصنع', 'العربية', 'بنود إضافية', 'بنود المصنع', 'عمال اليوم الواحد', 'يوميات الشهري', 'حصيلة الأسبوع', 'الرواتب الشهرية']) + tail;
+    main.innerHTML = topHtml + weekFolds(html) + tail;
   }
 
   function freezePastWeek(ws) {
@@ -2249,7 +2287,7 @@
       ((r.extras || r.crewExtras) ? '<div class="stline"><span>بنود إضافية</span><b>' + money(C.R(r.extras + r.crewExtras)) + '</b></div>' : '') +
       '<div class="stline tot"><span>الإجمالي</span><b>' + money(r.gross) + '</b></div>' +
       '<div class="stline"><span>المصاريف</span><b>' + (r.advances ? '− ' + money(r.advances) : money(0)) + '</b></div>' +
-      (weekLoan ? '<div class="stline"><span>خصم من السلفة</span><b>− ' + money(weekLoan) + '</b></div>' : '') +
+      (weekLoan ? '<div class="stline"><span>خصم من المصاريف</span><b>− ' + money(weekLoan) + '</b></div>' : '') +
       (r.carriedIn > 0 ? '<div class="stline"><span>مرحّل عليه من الأسبوع اللي فات</span><b>− ' + money(r.carriedIn) + '</b></div>' : '') +
       (r.carriedIn < 0 ? '<div class="stline"><span>مرحّل له من الأسبوع اللي فات</span><b>+ ' + money(-r.carriedIn) + '</b></div>' : '') +
       '<div class="stline tot net"><span>الصافي</span><b>' + money(r.net) + '</b></div>' +
@@ -2259,7 +2297,7 @@
       '</div>';
 
     var heroSub = 'ليه في الأسبوع ' + fmt(r.gross) + ' − مصاريف ' + fmt(r.advances) +
-      (weekLoan ? ' − خصم سلفة ' + fmt(weekLoan) : '') +
+      (weekLoan ? ' − خصم مصاريف ' + fmt(weekLoan) : '') +
       (r.carriedIn ? ' − مرحّل ' + fmt(r.carriedIn) : '') +
       ' = ' + fmt(r.net) + (paid ? ' · اتدفع ' + fmt(paid) : '');
 
@@ -2296,13 +2334,13 @@
     if (loan.remaining > 0 || weekLoan) {
       var weekDed = C.loanDeductInWeek(DB, wid, ws);
       var openLoan = !!(S.stmtOpen && S.stmtOpen.loan);
-      loanFold = '<button class="more" data-act="st-toggle" data-v="loan"><span>− خصم من السلفة' +
+      loanFold = '<button class="more" data-act="st-toggle" data-v="loan"><span>− خصم من المصاريف' +
         (weekLoan ? ' (' + money(weekLoan) + ')' : '') + '</span><span class="chev">' + (openLoan ? '⌄' : '›') + '</span></button>';
       if (openLoan) {
-        loanFold += '<div class="card"><label class="mklbl" for="st-loan">خصم من السلفة — تكتبه بإيدك، ولو سيبته فاضي مفيش خصم الأسبوع ده</label>' +
+        loanFold += '<div class="card"><label class="mklbl" for="st-loan">خصم من المصاريف — تكتبه بإيدك، ولو سيبته فاضي مفيش خصم الأسبوع ده</label>' +
           '<div class="loanin"><input id="st-loan" type="number" inputmode="decimal" value="' + (weekDed.total || '') + '" placeholder="0">' +
           '<button class="btn ghost" data-act="st-deduct">اخصم</button></div>' +
-          '<p class="note">الخصم بينزل من حساب الأسبوع ومن رصيد السلفة مرة واحدة. الرصيد الحالي ' + money(loan.remaining) +
+          '<p class="note">الخصم بينزل من حساب الأسبوع ومن رصيد المصاريف مرة واحدة. الرصيد الحالي ' + money(loan.remaining) +
           (weekDed.total ? ' — والخصم المسجّل الأسبوع ده ' + money(weekDed.total) + ' (لو كتبت غيره بيتعدّل، مش بيتحسب مرتين).' : '.') + '</p></div>';
       }
     }
@@ -2310,12 +2348,12 @@
     /* ---------- كارت السلفة ---------- */
     var loanCard = '<div class="card"><div class="loanbox">' +
       (loan.total > 0
-        ? '<div class="loanrow"><b>عليه سلفة</b><b>الرصيد ' + money(loan.remaining) + '</b></div>' +
+        ? '<div class="loanrow"><b>عليه مصاريف</b><b>الرصيد ' + money(loan.remaining) + '</b></div>' +
           '<div class="loansub">أصلها ' + money(loan.total) + ' · اتخصم منها ' + money(loan.deducted) + '</div>'
-        : '<div class="loanrow"><b>مفيش سلفة</b></div>' +
+        : '<div class="loanrow"><b>مفيش مصاريف</b></div>' +
           '<div class="loansub">رصيد قائم — مفيش أقساط ومفيش خصم لوحده، والخصم بتكتبه بإيدك وقت ما تحب.</div>') +
-      '<div class="loanactions"><button class="btn small" data-act="loan-new" data-id="' + wid + '">＋ سلفة جديدة</button>' +
-      '<button class="btn small" data-act="loans">سجل السلف</button></div></div></div>';
+      '<div class="loanactions"><button class="btn small" data-act="loan-new" data-id="' + wid + '">＋ مصاريف جديدة</button>' +
+      '<button class="btn small" data-act="loans">سجل المصاريف</button></div></div></div>';
 
     /* ---------- تفاصيل الأيام (مطوية) ---------- */
     var openDays = !!(S.stmtOpen && S.stmtOpen.days);
@@ -2364,40 +2402,40 @@
     });
   }
 
-  /* ---------- سجل السلف: تاريخ بس ---------- */
+  /* ---------- سجل المصاريف: تاريخ بس ---------- */
   function openLoanHistory() {
     var led = C.loanLedger(DB);
-    var html = '<div class="sheet stsheet"><h2>سلف العمال</h2>' +
+    var html = '<div class="sheet stsheet"><h2>مصاريف العمال</h2>' +
       '<p class="note">سجل تاريخي — بيتسجل لوحده مع كل خصم. مفيش أقساط ومفيش خصم تلقائي.</p>' +
       '<div class="hero loantop"><div class="hlbl">متبقي على العمال</div><div class="hnum">' + money(led.remaining) + '</div>' +
-      '<div class="hsub">' + fmt(led.workers) + ' عامل · اتسلف ' + money(led.total) + ' · اتخصم ' + money(led.deducted) + '</div></div>';
-    if (!led.rows.length) html += '<p class="empty">مفيش سلف مسجّلة.</p>';
+      '<div class="hsub">' + fmt(led.workers) + ' عامل · مصاريف ' + money(led.total) + ' · اتخصم ' + money(led.deducted) + '</div></div>';
+    if (!led.rows.length) html += '<p class="empty">مفيش مصاريف مسجّلة.</p>';
     led.rows.forEach(function (row) {
       html += '<div class="led"><div class="ledhead"><span class="nm">' + esc(row.name) + '</span>' +
         '<span class="ledrem' + (row.remaining > 0 ? ' due' : '') + '">' + (row.remaining > 0 ? 'متبقي ' + money(row.remaining) : 'خلص ✓') + '</span></div>';
       row.entries.forEach(function (e) {
         html += '<div class="li"><span class="dt">' + C.shortDate(e.date) + '</span>' +
-          '<span class="lb">' + (e.kind === 'loan' ? 'اتسلف' : 'خصم من حسابه') + '</span>' +
+          '<span class="lb">' + (e.kind === 'loan' ? 'مصاريف' : 'خصم من حسابه') + '</span>' +
           '<span class="amt' + (e.kind === 'deduct' ? ' ded' : '') + '">' + (e.kind === 'deduct' ? '− ' : '') + fmt(e.amount) + '</span>' +
           '<button class="del" data-act="' + (e.kind === 'loan' ? 'del-loan' : 'del-loand') + '" data-id="' + e.id + '">حذف</button></div>';
       });
       html += '<div class="li bal"><span class="lb">الرصيد</span><span class="amt">' + fmt(row.remaining) + '</span></div></div>';
     });
-    html += '<div class="actions"><button class="btn primary wide" data-act="loan-new">＋ سلفة جديدة</button>' +
+    html += '<div class="actions"><button class="btn primary wide" data-act="loan-new">＋ مصاريف جديدة</button>' +
       '<button class="btn wide" data-act="close">قفل</button></div></div>';
     openModal(html);
   }
 
-  /* ---------- سلفة جديدة ---------- */
+  /* ---------- مصاريف جديدة ---------- */
   function openLoanForm(wid) {
     var opts = activeWorkers().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); })
       .map(function (x) { return '<option value="' + x.id + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
-    var html = '<div class="sheet"><h2>سلفة جديدة</h2>' +
+    var html = '<div class="sheet"><h2>مصاريف جديدة</h2>' +
       '<p class="note">رصيد قائم على العامل — مفيش أقساط ومفيش خصم لوحده. وقت ما تحب تخصم، بتكتب المبلغ في كشف حسابه.</p>' +
       '<label class="fl">العامل<select id="loan-w">' + opts + '</select></label>' +
       '<label class="fl">المبلغ<input id="loan-amount" type="number" inputmode="decimal" placeholder="0"></label>' +
       '<label class="fl">التاريخ<input id="loan-date" type="date" value="' + S.date + '"></label>' +
-      '<label class="fl">ملاحظة (اختياري)<input id="loan-note" placeholder="مثلاً: سلفة شخصية"></label>' +
+      '<label class="fl">ملاحظة (اختياري)<input id="loan-note" placeholder="مثلاً: مصاريف شخصية"></label>' +
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-loan">حفظ</button></div></div>';
     openModal(html);
@@ -2427,7 +2465,7 @@
       if (!m.present) bits.push('غايب');
       else bits.push('نصيبه ' + fmt(m.share) + (ex ? ' + بند ' + fmt(ex) : ''));
       if (adv) bits.push('مصاريف ' + fmt(adv));
-      if (ld) bits.push('خصم سلفة ' + fmt(ld));
+      if (ld) bits.push('خصم مصاريف ' + fmt(ld));
       rowsHtml += '<div class="cmrow"><div class="cmname">' + esc(m.name) + '</div>' +
         '<div class="cmleft' + (left < 0 ? ' neg' : '') + '">' + (m.present ? money(left) : '—') + '</div>' +
         '<div class="cmsub">' + esc(bits.join(' · ')) + '</div></div>';
@@ -2440,7 +2478,7 @@
       membersLeft = C.R(membersLeft + left);
       var bits = ['يومية ' + fmt(m.days) + ' يوم'];
       if (adv) bits.push('مصاريف ' + fmt(adv));
-      if (ld) bits.push('خصم سلفة ' + fmt(ld));
+      if (ld) bits.push('خصم مصاريف ' + fmt(ld));
       rowsHtml += '<div class="cmrow"><div class="cmname">' + esc(m.name) + '</div>' +
         '<div class="cmleft' + (left < 0 ? ' neg' : '') + '">' + money(left) + '</div>' +
         '<div class="cmsub">' + esc(bits.join(' · ')) + '</div></div>';
@@ -2473,7 +2511,7 @@
         (rowsHtml || '<p class="empty">مفيش أعضاء مسجّلين الأسبوع ده.</p>') + '</div>' +
       '<div class="card ctotals">' +
         '<div class="ctrow"><span>إجمالي الطقم في الأسبوع</span><b>' + money(crewAll) + '</b></div>' +
-        '<div class="ctrow"><span>اتاخد مصاريف وخصم سلفة</span><b class="amber">− ' + money(dedTotal) + '</b></div>' +
+        '<div class="ctrow"><span>اتاخد مصاريف واتخصم منها</span><b class="amber">− ' + money(dedTotal) + '</b></div>' +
         '<div class="ctrow tot"><span>الباقي يتدفع</span><b>' + money(payLeft) + '</b></div>' +
         '<p class="note">إجمالي الطقم = شغل الأمتار + يوميات الأعضاء + اللي من بره. الأرقام دي من نفس حساب الأسبوع — مفيش حاجة محسوبة هنا لوحدها.</p></div>' +
       '<div class="actions"><button class="btn wide" data-act="close">قفل</button></div></div>';
@@ -4589,7 +4627,7 @@
         var amtD = Number((document.getElementById('st-loan') || {}).value || 0);
         var roomD = C.R(loanD.remaining + prevD.total);
         if (!isFinite(amtD) || amtD < 0) { alert('المبلغ مش صح'); return; }
-        if (amtD > roomD + 0.001) { alert('الخصم أكبر من رصيد السلفة — الرصيد ' + money(roomD)); return; }
+        if (amtD > roomD + 0.001) { alert('الخصم أكبر من رصيد المصاريف — الرصيد ' + money(roomD)); return; }
         DB.loanDeductions = (DB.loanDeductions || []).filter(function (d) {
           return !(d.workerId === widD && C.weekOfLoanDeduct(d) === wsD);
         });
@@ -4610,7 +4648,7 @@
         var ldt = (document.getElementById('loan-date') || {}).value || S.date;
         var ln = ((document.getElementById('loan-note') || {}).value || '').trim();
         if (!lw || !workerById(lw)) { alert('اختار العامل'); return; }
-        if (!la || la <= 0) { alert('اكتب مبلغ السلفة'); return; }
+        if (!la || la <= 0) { alert('اكتب مبلغ المصاريف'); return; }
         DB.loans = DB.loans || [];
         DB.loans.push({ id: uid('ln'), workerId: lw, date: ldt, amount: la, note: ln });
         save();
@@ -4618,7 +4656,7 @@
         break;
       }
       case 'del-loan': {
-        if (!confirm('تحذف السلفة وكل خصوماتها؟')) break;
+        if (!confirm('تحذف المصاريف وكل خصوماتها؟')) break;
         DB.loans = (DB.loans || []).filter(function (l) { return l.id !== t.dataset.id; });
         DB.loanDeductions = (DB.loanDeductions || []).filter(function (d) { return d.loanId !== t.dataset.id; });
         save(); openLoanHistory(); break;
