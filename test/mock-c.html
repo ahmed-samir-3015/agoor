@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>موكاب — الرواتب الشهرية والترحيل للشهر اللي بعده</title>
+<style>
+  :root{--green:#4b2178;--paper:#f7f5fa;--card:#fff;--line:#e3ddec;--ink:#1d1826;--soft:#6a6277;--amber:#a8791a}
+  *{box-sizing:border-box}
+  body{margin:0;background:#ddd6e6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);padding:20px 0}
+  .phone{width:400px;margin:0 auto 26px;background:var(--paper);border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .cap{width:400px;margin:0 auto 8px;font-size:13px;font-weight:800;color:#4a3b57;text-align:center}
+  .tb{background:#d32f2f;color:#fff;font-weight:800;font-size:13px;text-align:center;padding:8px}
+  .hd{background:linear-gradient(135deg,#3a1660 0%,#4b2178 60%,#5a2b8a 100%);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+  .hd b{font-size:17px}
+  .hd small{display:block;font-size:10px;opacity:.8;font-weight:400}
+  .body{padding:12px 12px 18px}
+  .fold{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;font-size:13px;font-weight:700}
+  .fold .v{font-size:10px;background:#f0e9f9;color:var(--green);border-radius:8px;padding:2px 7px;margin-right:auto;margin-left:8px;font-weight:700}
+  .fold.open{display:block;padding:0;overflow:hidden}
+  .fold.open .fhead{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .trow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid #f1ecf7;font-size:12.5px;font-weight:700;min-height:46px}
+  .trow:last-child{border-bottom:0}
+  .trow .t{flex:1;text-align:right}
+  .trow .a{font-size:11.5px;color:var(--soft);font-weight:800;white-space:nowrap}
+  .trow .c{color:#b3a6c2;font-size:15px}
+  .mn{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+  .mn .ar{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--green)}
+  .mn .mid{text-align:center;font-size:11px;color:var(--soft)}
+  .mn .mid b{display:block;font-size:14px;color:var(--ink)}
+  .stsum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:4px 0 10px}
+  .sbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center}
+  .sbox span{display:block;font-size:11px;color:var(--soft);margin-bottom:3px}
+  .sbox b{font-size:15px}
+  .sbox.due{background:#fdf4e3;border-color:#f0d9a8}
+  .sbox.due b{color:#8a6412}
+  table.sttbl{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  table.sttbl th{font-size:11px;color:var(--soft);text-align:right;padding:8px;border-bottom:1px solid #efe7f6;font-weight:700}
+  table.sttbl td{padding:9px 8px;font-size:12.5px;border-bottom:1px solid #f4eff9;vertical-align:middle}
+  table.sttbl td.d{font-weight:700;white-space:nowrap}
+  table.sttbl td.d small{display:block;font-weight:400;font-size:10px;color:#9b8bab}
+  table.sttbl td.a{font-weight:800;white-space:nowrap;text-align:left}
+  table.sttbl td.e{width:62px;text-align:left}
+  table.sttbl tr.sttotal td{font-weight:800;font-size:14px;background:#faf7fe;border-top:2px solid var(--line);border-bottom:0}
+  .editbtn{border:1px solid #e2d7ee;background:#faf7fe;border-radius:9px;padding:5px 8px;font-family:inherit;font-size:11.5px;font-weight:700;color:var(--green)}
+  .paycard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+  .mklbl{display:block;font-size:12px;color:var(--soft);font-weight:700;margin-bottom:6px}
+  .payrow2{display:flex;gap:6px}
+  .payrow2 input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px;font-weight:700}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--green);border-radius:11px;padding:10px 12px;font-family:inherit;font-weight:800;font-size:13px}
+  .btn.p{background:var(--green);color:#fff;border-color:var(--green)}
+  .note{font-size:11px;color:var(--soft);margin:8px 2px 0;line-height:1.5}
+  .carry{background:#fdf4e3;border:1px solid #f0d9a8;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:12px;font-weight:700;color:#7a5a10}
+  .carry b{display:block;font-size:15px;margin-top:2px}
+  .chip{display:inline-block;font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px;background:#fbf1d8;color:#8a6412}
+  .chip.ok{background:#efe7f8;color:var(--green)}
+  .hint{font-size:11px;color:var(--soft);margin:0 2px 10px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="cap">١) «الرواتب الشهرية» مفتوحة جوه شاشة الحساب</div>
+<div class="phone">
+  <div class="tb">نسخة للتجربة — مش النسخة الحقيقية</div>
+  <div class="hd"><div><b>أجور المصنع</b><small>مصنع الأميرة</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+    <div class="fold"><span class="v">للعرض فقط</span><span>حصيلة الأسبوع</span><i>›</i></div>
+    <div class="fold open">
+      <div class="fhead"><b>الرواتب الشهرية</b><span class="v">ديسمبر 2026</span></div>
+      <div class="trow"><span class="t">الغفير · ٤,٠٠٠ ج</span><span class="a">اِتدفع ٣,٠٠٠ · باقي ١,٠٠٠</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">مدير العمال · ٦,٥٠٠ ج</span><span class="a">اِتدفع ٦,٥٠٠ · خلص</span><span class="c">›</span></div>
+      <div class="trow"><span class="t">حارس المخزن · ٣,٢٠٠ ج</span><span class="a">اِتدفع ٠ · باقي ٣,٢٠٠</span><span class="c">›</span></div>
+    </div>
+    <p class="note">سطر لكل راجل شهري: اسمه وراتبه، اتدفع كام، والباقي كام. دوس على الاسم يفتح كشف راتبه.</p>
+  </div>
+</div>
+
+<div class="cap">٢) كشف راتب شهري — دفع أقساط طول الشهر والباقي يترحّل</div>
+<div class="phone">
+  <div class="tb">نسخة للتجربة — مش النسخة الحقيقية</div>
+  <div class="hd"><div><b>كشف راتب — الغفير</b><small>شهري · ٤,٠٠٠ ج في الشهر</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+    <div class="mn"><div class="ar">‹</div><div class="mid">شهر الراتب<b>ديسمبر 2026</b></div><div class="ar">›</div></div>
+
+    <div class="stsum">
+      <div class="sbox"><span>الراتب</span><b>٤,٠٠٠ ج</b></div>
+      <div class="sbox"><span>اِتدفع</span><b>٣,٠٠٠ ج</b></div>
+      <div class="sbox due"><span>الباقي</span><b>١,٠٠٠ ج</b></div>
+    </div>
+
+    <table class="sttbl">
+      <thead><tr><th>التاريخ</th><th>الدفعة</th><th>المبلغ</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="d">١٠ <small>ديسمبر</small></td><td>دفعة أولى</td><td class="a">٢,٠٠٠ ج</td><td class="e"><button class="editbtn">تعديل</button></td></tr>
+        <tr><td class="d">٢٤ <small>ديسمبر</small></td><td>دفعة تانية</td><td class="a">١,٠٠٠ ج</td><td class="e"><button class="editbtn">تعديل</button></td></tr>
+        <tr class="sttotal"><td colspan="2">الإجمالي المدفوع</td><td>٣,٠٠٠ ج</td><td></td></tr>
+      </tbody>
+    </table>
+
+    <div class="paycard">
+      <label class="mklbl">دفعة جديدة</label>
+      <div class="payrow2">
+        <input placeholder="المبلغ">
+        <button class="btn p">سجّل الدفعة</button>
+      </div>
+      <p class="note">أي دفعة بتتسجل بتاريخها وبتنزل من راتب الشهر اللي بتتسجل فيه — مفيش حد أقصى ولا عدد دفعات محدد.</p>
+    </div>
+
+    <div class="carry">الباقي هيتحوّل لشهر يناير ٢٠٢٧<b>١,٠٠٠ ج</b></div>
+    <p class="note">لو دفع كل الراتب، الشهر يقفل ومفيش ترحيل. لو دفع أكتر، الزيادة تتحسب له في الشهر الجاي.</p>
+  </div>
+</div>
+
+<div class="cap">٣) الشهر اللي بعده — الباقي ظاهر كمقدّم مستحق</div>
+<div class="phone">
+  <div class="tb">نسخة للتجربة — مش النسخة الحقيقية</div>
+  <div class="hd"><div><b>كشف راتب — الغفير</b><small>شهري · ٤,٠٠٠ ج في الشهر</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+    <div class="mn"><div class="ar">‹</div><div class="mid">شهر الراتب<b>يناير ٢٠٢٧</b></div><div class="ar">›</div></div>
+
+    <div class="stsum">
+      <div class="sbox"><span>الراتب</span><b>٤,٠٠٠ ج</b></div>
+      <div class="sbox"><span>مرحّل عليه</span><b>١,٠٠٠ ج</b></div>
+      <div class="sbox due"><span>المستحق كله</span><b>٥,٠٠٠ ج</b></div>
+    </div>
+
+    <table class="sttbl">
+      <thead><tr><th>البند</th><th>التفصيل</th><th>المبلغ</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="d">يناير</td><td>راتب الشهر</td><td class="a">٤,٠٠٠ ج</td><td class="e"></td></tr>
+        <tr><td class="d">ديسمبر</td><td>باقي الشهر اللي فات</td><td class="a">١,٠٠٠ ج</td><td class="e"><button class="editbtn">تعديل</button></td></tr>
+        <tr class="sttotal"><td colspan="2">الإجمالي المستحق</td><td>٥,٠٠٠ ج</td><td></td></tr>
+      </tbody>
+    </table>
+
+    <p class="hint">الترحيل بيتم لوحده أول ما الشهر يخلص: الباقي بيتحوّل سطر «باقي الشهر اللي فات» في الشهر الجديد، والزيادة تتحسب ليه. مفيش أي زرار ترحيل.</p>
+
+    <div class="paycard">
+      <label class="mklbl">دفعة جديدة</label>
+      <div class="payrow2">
+        <input placeholder="المبلغ">
+        <button class="btn p">سجّل الدفعة</button>
+      </div>
+    </div>
+    <p class="note">الراجل الشهري ممكن ياخد يومية في يوم برضه — اليوميات بتتسجل في شاشة اليوم وبتتحسب مع حسابه الأسبوعي، والراتب الشهري بيفضل لوحده.</p>
+  </div>
+</div>
+
+</body>
+</html>
