@@ -33,13 +33,12 @@
   td.m small{display:block;color:var(--soft);font-size:10px}
   td.amt{font-weight:800;white-space:nowrap}
   .ed{border:1px solid var(--line);background:#fff;color:var(--green);border-radius:9px;padding:4px 9px;font-size:11px;font-weight:800;font-family:inherit}
+  .extra td{background:#fffaf0}
   .tot td{background:#f7f3fc;font-weight:800;border-top:2px solid var(--green)}
   .tot td.amt{font-size:15px;color:var(--green)}
-  .fld{padding:10px 12px;display:flex;gap:6px}
+  .fld{padding:10px 12px;display:flex;gap:6px;background:#faf7fd;border-top:1px solid var(--line)}
   .fld input{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:12px;text-align:center;background:#fff}
   .fld .add{background:var(--green);color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:800;font-size:12px;font-family:inherit}
-  .item{display:flex;justify-content:space-between;padding:8px 12px;border-top:1px solid #f2edf8;font-size:12.5px}
-  .item b{color:var(--green)}
   .pay{display:flex;gap:6px;padding:10px 12px}
   .pay input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-family:inherit;font-size:14px;font-weight:700}
   .pay .go{background:#f0b429;color:#3a2a00;border:0;border-radius:10px;padding:0 16px;font-weight:800;font-family:inherit}
@@ -57,13 +56,13 @@
     <div class="wk"><div class="ar">‹</div><div class="mid">كشف حساب<b>شعبان علي</b></div><div class="ar">›</div></div>
 
     <div class="sum">
-      <div><span>المستحق</span><b>2,475</b></div>
+      <div><span>المستحق</span><b>2,529</b></div>
       <div><span>اتدفع</span><b>2,000</b></div>
-      <div class="rem"><span>الباقي</span><b>475</b></div>
+      <div class="rem"><span>الباقي</span><b>529</b></div>
     </div>
 
     <div class="card">
-      <div class="ch">أيام الأسبوع — كل يوم بسطره</div>
+      <div class="ch">حساب الأسبوع — يوم تحت يوم</div>
       <table>
         <tr><th>اليوم</th><th>الشغل</th><th>المبلغ</th><th></th></tr>
         <tr>
@@ -90,19 +89,19 @@
           <td class="amt">442</td>
           <td><button class="ed">تعديل</button></td>
         </tr>
-        <tr class="tot"><td>الإجمالي</td><td class="m">4 أيام</td><td class="amt">2,479</td><td></td></tr>
+        <tr class="extra">
+          <td class="day">بند من المصنع</td>
+          <td class="m">زيادة من المصنع</td>
+          <td class="amt">+50</td>
+          <td><button class="ed">تعديل</button></td>
+        </tr>
+        <tr class="tot"><td>الإجمالي</td><td class="m">4 أيام + بند</td><td class="amt">2,529</td><td></td></tr>
       </table>
-    </div>
-
-    <div class="card">
-      <div class="ch">بند إضافي من المصنع</div>
       <div class="fld">
-        <input value="زيادة من المصنع" aria-label="اسم البند">
-        <input value="50" style="max-width:80px" aria-label="المبلغ">
-        <button class="add">إضافة</button>
+        <input value="اسم البند (زيادة من المصنع)" aria-label="اسم البند">
+        <input value="50" style="max-width:74px" aria-label="المبلغ">
+        <button class="add">＋ إضافة</button>
       </div>
-      <div class="item"><span>زيادة من المصنع</span><b>+ 50 ج</b></div>
-      <div class="item" style="background:#faf7fd;font-weight:800"><span>الإجمالي بعد البند</span><b>2,529 ج</b></div>
     </div>
 
     <div class="card">
@@ -112,7 +111,7 @@
       <div class="res"><span>المرحّل للأسبوع الجاي</span><b>529 ج</b></div>
     </div>
 
-    <div class="note">الرقم الكبير اللي فوق = مجموع الجدول بالظبط.<br>كل يوم ليه زرار «تعديل» يغيّر الأمتار وسعر المتر والمبلغ.</div>
+    <div class="note">الإجمالي في آخر الجدول = مجموع السطور اللي فوقه بالظبط،<br>وهو نفسه «المستحق» في التلات خانات اللي فوق.</div>
   </div>
 </div>
 </body>
