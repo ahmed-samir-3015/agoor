@@ -2238,6 +2238,7 @@
       if (att[dt] === 'present') preDays++; else if (att[dt] === 'absent') absDays++;
       var parts = [], amt = 0;
       week.lines.tile.filter(function (l) { return l.date === dt && l.workerId === wid; }).forEach(function (l) {
+        if (!Number(l.metres) && !Number(l.amount)) return;   /* سطر صفر متر بصفر فلوس مش بيتعرض */
         parts.push((ROLE_NAME[l.role] || l.role) + ' ' + fmt(l.metres) + ' م × ' + fmt(l.rate));
         amt = C.R(amt + Number(l.amount || 0));
       });
