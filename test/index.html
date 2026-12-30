@@ -3,16 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4b2178">
+<meta name="theme-color" content="#d32f2f">
 <title>أجور المصنع — نسخة للتجربة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=107">
+<link rel="stylesheet" href="styles.css?v=108">
+<style>
+/* شريط نسخة التجربة — ثابت فوق كل الشاشات، ولونه أحمر مش موجود في التطبيق */
+#testbar{position:fixed;top:0;left:0;right:0;z-index:9999;background:#d32f2f;color:#fff;
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+  font-weight:800;font-size:14px;line-height:1.15;text-align:center;
+  padding:9px 10px;box-shadow:0 3px 10px rgba(0,0,0,.45);
+  border-bottom:2px solid #8e1a1a;letter-spacing:0}
+body{padding-top:44px}
+body .topbar{top:44px}
+@media (max-width:400px){#testbar{font-size:12.5px;padding:8px 6px}body{padding-top:40px}body .topbar{top:40px}}
+@media print{#testbar{display:none}body{padding-top:0}}
+</style>
 </head>
-<body data-build="107">
+<body data-build="108">
+<div id="testbar">نسخة للتجربة — مش النسخة الحقيقية</div>
 <div id="app">
   <header class="topbar">
     <img class="brandlogo" src="../logo.png" alt="">
@@ -61,7 +74,7 @@ try {
 </script>
 <script src="firebase-config.js"></script>
 <script src="cloud.js"></script>
-<script src="calc.js?v=107"></script>
-<script src="app.js?v=107"></script>
+<script src="calc.js?v=108"></script>
+<script src="app.js?v=108"></script>
 </body>
 </html>
