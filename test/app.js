@@ -1801,7 +1801,8 @@
     var led = C.loanLedger(DB);
     var quickCard = '';
     if (crewIdsS.length || led.rows.length) {
-      quickCard = '<section class="menuband card">';
+      /* كارت الأطقم والمصاريف بيدخل جوه «تفاصيل الأسبوع» — الشاشة تفضل ٨ عناصر بس */
+      quickCard = '<section class="card menuband">';
       if (crewIdsS.length) {
         quickCard += '<header class="cardhead"><h2>كشف حساب الأطقم</h2><span class="hint">قراءة فقط</span></header>';
         crewIdsS.forEach(function (cid) {
