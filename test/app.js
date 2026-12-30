@@ -1791,12 +1791,12 @@
       quickCard += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
     }
 
-    var html = weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
+    var topHtml = weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
 
     var paidSum = w.totals.paid || 0;
     var leftSum = C.R(w.totals.wagesPayable - paidSum);
     var pct = w.totals.wagesPayable > 0 ? Math.max(0, Math.min(100, Math.round(paidSum / w.totals.wagesPayable * 100))) : 0;
-    html += '<section class="hero payhero">' +
+    topHtml += '<section class="hero payhero">' +
       '<div class="hlbl">مستحق العمال الأسبوع ده</div>' +
       '<div class="hnum">' + money(w.totals.wagesPayable) + '</div>' +
       '<div class="hrow"><span>اتدفع <b>' + money(paidSum) + '</b></span><span>الباقي <b>' + money(leftSum) + '</b></span></div>' +
@@ -1805,7 +1805,7 @@
     /* كارتات صغيرة: اتنين بس زي الموكاب */
     var owedCount = w.list.filter(function (r) { return C.R(r.net - (r.paid || 0)) > 0.5; }).length;
     var allWorkersN = activeWorkers().length;
-    html += '<div class="numgrid">' +
+    topHtml += '<div class="numgrid">' +
       '<div class="nbox"><span>سلف وخصومات</span><b>' + money(w.totals.advances) + '</b></div>' +
       '<div class="nbox"><span>عمال لهم فلوس</span><b>' + fmt(owedCount) + ' من ' + fmt(allWorkersN) + '</b></div></div>';
 
@@ -1826,6 +1826,8 @@
     });
     workerCard += groupedRows(payWorkers, function (ww) { return payRowOf[ww.id] || ''; });
     workerCard += '</section>';
+    topHtml += workerCard;
+    var html = '';
 
     /* الطباعة وتسجيل الدفع: تحت قايمة العمال عشان أعلى الشاشة يفضل زي الموكاب */
     html += '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
@@ -2090,7 +2092,7 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = workerCard + foldCards(html, [], ['كشف حساب الأطقم', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
+    main.innerHTML = topHtml + foldCards(html, [], ['كشف حساب الأطقم', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
   function freezePastWeek(ws) {
