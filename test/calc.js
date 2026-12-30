@@ -299,12 +299,6 @@
     var list = [];
     (db.advances || []).forEach(function (a) { list.push(weekOfAdvance(a)); });
     (db.payouts || []).forEach(function (p) { list.push(p.week || weekStartOf(p.date)); });
-    Object.keys(db.days || {}).forEach(function (dt) {
-      var d = db.days[dt];
-      if (!d) return;
-      if ((d.tileWork || []).length || Object.keys(d.entries || {}).length ||
-          Object.keys(d.crewMetres || {}).length || (d.trips || []).length) list.push(weekStartOf(dt));
-    });
     list.sort();
     return list[0] || null;
   }
@@ -329,8 +323,7 @@
              ولو الدفعة «اتسوّى النهاردة» مفيش ترحيل خالص. */
           out[ww.id] = pay.closes ? 0 : R(pay.total - due);
         } else {
-          /* مفيش دفعة: الباقي (له أو عليه) يترحّل كله للأسبوع اللي بعده — بيدفع الخميس */
-          out[ww.id] = R(-due);
+          out[ww.id] = due < 0 ? R(-due) : 0;
         }
       });
       w = addDays(w, 7); guard++;

@@ -1,5 +1,5 @@
 /* رقم البيلد — بيتزوّد مع كل نسخة، زي نسخة الإنتاج (النسخة التجريبية مفيش كاش). */
-const BUILD = 128;
+const BUILD = 129;
 /* نسخة التجربة: مفيش كاش خالص — كل حاجة من الشبكة، والسيرفس وركر القديم بيتشال */
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
