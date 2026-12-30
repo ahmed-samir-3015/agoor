@@ -290,8 +290,7 @@
       var ui = JSON.parse(localStorage.getItem(UIKEY) || 'null');
       if (!ui) return;
       if (['day', 'settle', 'workers', 'settings'].indexOf(ui.tab) !== -1) S.tab = ui.tab;
-      /* التاريخ المحفوظ بيتستعاد بس لو في نفس الأسبوع الحالي — تاريخ قديم كان بيخلّي الشاشة تفتح على يوم قديم */
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(ui.date || '')) && C.weekStartOf(ui.date) === C.weekStartOf(C.todayStr())) S.date = ui.date;
+      /* مفيش استرجاع لتاريخ اليوم — التطبيق يفتح على النهاردة دايمًا (كان بيفتح على ٢٦ ديسمبر) */
       if (ui.setSub && ui.tab === 'settings') S.setSub = ui.setSub;
     } catch (e) { }
   })();
@@ -3102,11 +3101,8 @@
   /* ---------- النوافذ ---------- */
   var modal = document.getElementById('modal');
   var modalCard = document.getElementById('modalCard');
-  /* تاريخ الفورم: يوم الشاشة لو في نفس أسبوع النهاردة، وإلا النهاردة (طلبه ٣٠ ديسمبر: مينزلش تاريخ قديم) */
-  function formDate() {
-    var today = C.todayStr();
-    return C.weekStartOf(S.date) === C.weekStartOf(today) ? S.date : today;
-  }
+  /* تاريخ أي حركة جديدة = النهاردة دايمًا (طلبه ٣٠ ديسمبر: «المفروض ينزل تاريخ اليوم اللي بعمل فيه الحركة») */
+  function formDate() { return C.todayStr(); }
 
   function openModal(html) { modalCard.innerHTML = html; modal.classList.remove('hidden'); }
   function closeModal() {
