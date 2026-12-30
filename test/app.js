@@ -1791,23 +1791,47 @@
       quickCard += '<p class="note">كشف الطقم سجل قراءة بس — أي تعديل في العمال أو اليوميات بيبان فيه على طول.</p></section>';
     }
 
-    var html = quickCard + weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
+    var html = weekNav('حساب أسبوع <b>' + esc(C.weekLabel(ws)) + '</b>');
 
     var paidSum = w.totals.paid || 0;
     var leftSum = C.R(w.totals.wagesPayable - paidSum);
     var pct = w.totals.wagesPayable > 0 ? Math.max(0, Math.min(100, Math.round(paidSum / w.totals.wagesPayable * 100))) : 0;
     html += '<section class="hero payhero">' +
-      '<div class="hlbl">مستحق للعمال</div>' +
+      '<div class="hlbl">مستحق العمال الأسبوع ده</div>' +
       '<div class="hnum">' + money(w.totals.wagesPayable) + '</div>' +
-      '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="hrow"><span>اتدفع <b>' + money(paidSum) + '</b></span><span>الباقي <b>' + money(leftSum) + '</b></span></div>' +
-      '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
-      '<button class="btn big" data-act="print">طباعة / PDF</button></div></section>';
+      '<div class="pbar"><i style="width:' + pct + '%"></i></div></section>';
+
+    /* كارتات صغيرة: اتنين بس زي الموكاب */
+    var owedCount = w.list.filter(function (r) { return C.R(r.net - (r.paid || 0)) > 0.5; }).length;
+    var allWorkersN = activeWorkers().length;
     html += '<div class="numgrid">' +
-      '<div class="nbox"><span>إجمالي الأجور قبل المصاريف</span><b>' + money(w.totals.wagesGross) + '</b></div>' +
-      '<div class="nbox"><span>مصاريف الأسبوع</span><b>' + money(w.totals.advances) + '</b></div>' +
-      '<div class="nbox"><span>صافي حساب الأسبوع</span><b>' + money(w.totals.weekNet) + '</b></div>' +
-      '<div class="nbox"><span>إجمالي الأسبوع شامل بنود المصنع</span><b>' + money(w.totals.weekGross) + '</b></div></div>';
+      '<div class="nbox"><span>سلف وخصومات</span><b>' + money(w.totals.advances) + '</b></div>' +
+      '<div class="nbox"><span>عمال لهم فلوس</span><b>' + fmt(owedCount) + ' من ' + fmt(allWorkersN) + '</b></div></div>';
+
+    /* حساب العمال: صف لكل عامل — الضغط على الاسم بيفتح كشفه */
+    var payRows = w.list.filter(function (r) { return r.net !== 0 || r.paid || r.carriedIn !== 0; });
+    html += '<section class="card"><header class="cardhead"><h2>حساب العمال</h2><span class="hint">دوس على الاسم يفتح كشفه</span></header>';
+    if (!payRows.length) html += '<p class="empty">مفيش شغل مسجّل الأسبوع ده.</p>';
+    var payWorkers = payRows.map(function (r) { return workerById(r.id); }).filter(Boolean);
+    var payRowOf = {};
+    payRows.forEach(function (r) {
+      var rem = C.R(r.net - (r.paid || 0));
+      var chip = rem > 0.5 ? '<span class="paydiff under">باقي ' + fmt(rem) + '</span>'
+        : (r.settled ? '<span class="paydiff ok">خلص</span>' : '<span class="paydiff none">ما اتدفعش</span>');
+      payRowOf[r.id] = '<button class="payrow" data-act="wstmt" data-id="' + r.id + '">' +
+        '<span class="pnm">' + esc(r.name) + '</span>' +
+        '<span class="pmg">' + money(r.net) + (r.settled ? ' · اتدفع ' + fmt(r.paid) + ' ج' : '') + '</span>' +
+        chip + '</button>';
+    });
+    html += groupedRows(payWorkers, function (ww) { return payRowOf[ww.id] || ''; });
+    html += '</section>';
+
+    /* الطباعة وتسجيل الدفع: تحت قايمة العمال عشان أعلى الشاشة يفضل زي الموكاب */
+    html += '<div class="hbtns"><button class="btn primary big" data-act="pay-start">سجّل دفع</button>' +
+      '<button class="btn big" data-act="print">طباعة / PDF</button></div>';
+
+    html += quickCard;   /* كشف حساب الأطقم — تحت حساب العمال */
 
     /* حصيلة الأسبوع: للعرض والمتابعة بس — مش مبلغ صرف */
     var sm = C.weekSummary(DB, ws);
@@ -2012,27 +2036,6 @@
     });
     html += '<button class="btn wide" data-act="add-oneoff">＋ عامل يوم</button></section>';
 
-    /* سجل الدفع: اللي اتدفع فعلًا والفرق عن الصافي */
-    var payRows = w.list.filter(function (r) { return r.net !== 0 || r.paid || r.carriedIn !== 0; });
-    if (payRows.length) {
-      html += '<section class="card"><header class="cardhead"><h2>سجل الدفع</h2><span class="hint">اتدفع ' + money(w.totals.paid) + '</span></header>' +
-        '<p class="note">اكتب اللي دفعته فعلًا لكل واحد. الفرق بين الصافي والمدفوع بيتحسب لوحده وبيترحّل للأسبوع الجاي: زيادة = رصيد ليه، وناقص = باقي عليه.</p>';
-      var payWorkers = payRows.map(function (r) { return workerById(r.id); }).filter(Boolean);
-      var payRowOf = {};
-      payRows.forEach(function (r) {
-        var diff;
-        if (!r.settled) diff = '<span class="paydiff none">ما اتدفعش</span>';
-        else if (Math.abs(r.settleDiff) < 0.5) diff = '<span class="paydiff ok">مطابق ✓</span>';
-        else if (r.settleDiff > 0) diff = '<span class="paydiff under">باقي له ' + fmt(r.settleDiff) + '</span>';
-        else diff = '<span class="paydiff over">خد زيادة ' + fmt(-r.settleDiff) + '</span>';
-        payRowOf[r.id] = '<button class="payrow" data-act="wstmt" data-id="' + r.id + '">' +
-          '<span class="pnm">' + esc(r.name) + '</span>' +
-          '<span class="pmg">الصافي ' + fmt(r.net) + (r.settled ? ' · مدفوع ' + fmt(r.paid) : '') + '</span>' +
-          diff + '</button>';
-      });
-      html += groupedRows(payWorkers, function (w) { return payRowOf[w.id] || ''; });
-      html += '<p class="note">الفرق بيروح للأسبوع اللي بعده لوحده، وبيبان هناك «مرحّل عليه» أو «مرحّل له».</p></section>';
-    }
 
     /* كشف كل عامل */
     var finalRows = w.list.filter(function (r) { return r.gross !== 0 || r.advances !== 0 || r.carriedIn !== 0; });
@@ -2087,7 +2090,7 @@
 
     /* مكان واحد للمصاريف: كارت «سجّل مصاريف» في شاشة اليوم، والخانة جوّاه. */
     var tail = '<div class="spacer"></div>';
-    main.innerHTML = foldCards(html, [], ['سجل الدفع', 'كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
+    main.innerHTML = foldCards(html, [], ['كشف كل عامل', 'تفاصيل الحساب', 'حصيلة الأسبوع']) + tail;
   }
 
   function freezePastWeek(ws) {
