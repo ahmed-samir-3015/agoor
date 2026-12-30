@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>موكاب — شاشة الحساب المختصرة</title>
+<style>
+  :root{--green:#4b2178;--paper:#f7f5fa;--card:#fff;--line:#e3ddec;--ink:#1d1826;--soft:#6a6277;--amber:#a8791a}
+  *{box-sizing:border-box}
+  body{margin:0;background:#ddd6e6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink)}
+  .phone{width:400px;margin:20px auto;background:var(--paper);border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .tb{background:#d32f2f;color:#fff;font-weight:800;font-size:13px;text-align:center;padding:8px}
+  .hd{background:linear-gradient(135deg,#3a1660 0%,#4b2178 60%,#5a2b8a 100%);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+  .hd b{font-size:17px}
+  .hd small{display:block;font-size:10px;opacity:.8;font-weight:400}
+  .body{padding:12px 12px 18px}
+  .wk{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+  .wk .ar{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--green)}
+  .wk .mid{text-align:center;font-size:12px;color:var(--soft)}
+  .wk .mid b{display:block;font-size:14px;color:var(--ink)}
+  .hero{background:linear-gradient(160deg,#4b2178,#3a1660);color:#fff;border-radius:16px;padding:14px;text-align:center}
+  .hero .lbl{font-size:12px;opacity:.85}
+  .hero .num{font-size:34px;font-weight:800;margin:2px 0 8px}
+  .hero .row{display:flex;justify-content:space-between;font-size:12px;opacity:.95}
+  .bar{height:6px;border-radius:4px;background:rgba(255,255,255,.25);margin:8px 0 6px}
+  .bar i{display:block;height:6px;border-radius:4px;background:#f0b429;width:0}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:center}
+  .box span{display:block;font-size:11px;color:var(--soft);margin-bottom:4px}
+  .box b{font-size:16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:10px}
+  .ch{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .ch b{font-size:14px}
+  .ch .hint{font-size:10px;background:#f0e9f9;color:var(--green);border-radius:8px;padding:3px 7px}
+  .wrow{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #f1ecf7;font-size:13px}
+  .wrow:last-child{border-bottom:0}
+  .wrow .nm{font-weight:800;min-width:78px}
+  .wrow .amt{color:var(--ink);font-weight:700}
+  .wrow .paid{color:var(--soft);font-size:11px}
+  .chip{margin-right:auto;font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px;background:#fbf1d8;color:#8a6412}
+  .chip.done{background:#efe7f8;color:var(--green)}
+  .btns{display:flex;gap:8px;margin:4px 0 12px}
+  .btn{flex:1;border-radius:12px;padding:11px;text-align:center;font-weight:800;font-size:13px;border:1px solid var(--line);background:#fff;color:var(--green)}
+  .btn.p{background:var(--green);color:#fff;border-color:var(--green)}
+  .fold{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;font-size:13px;font-weight:700}
+  .fold span.v{font-size:10px;background:#f0e9f9;color:var(--green);border-radius:8px;padding:2px 7px;margin-right:auto;margin-left:8px;font-weight:700}
+  .fold i{color:var(--soft);font-style:normal}
+  .note{font-size:10px;color:var(--soft);text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="tb">نسخة للتجربة — مش النسخة الحقيقية</div>
+  <div class="hd"><div><b>أجور المصنع</b><small>مصنع الأميرة</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+
+    <div class="wk"><div class="ar">‹</div><div class="mid">حساب أسبوع<b>26 ديسمبر — 31 ديسمبر 2026</b></div><div class="ar">›</div></div>
+
+    <div class="hero">
+      <div class="lbl">مستحق العمال الأسبوع ده</div>
+      <div class="num">44,540 ج</div>
+      <div class="row"><span>اتدفع <b>0 ج</b></span><span>الباقي <b>44,540 ج</b></span></div>
+      <div class="bar"><i></i></div>
+    </div>
+
+    <div class="two">
+      <div class="box"><span>سلف وخصومات</span><b>750 ج</b></div>
+      <div class="box"><span>عمال لهم فلوس</span><b>21 من 22</b></div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><b>حساب العمال</b><span class="hint">دوس على الاسم يفتح كشفه</span></div>
+      <div class="wrow"><span class="nm">شعبان علي</span><span class="amt">3,775</span><span class="paid">اتدفع 0</span><span class="chip">باقي 3,775</span></div>
+      <div class="wrow"><span class="nm">محمد شحات</span><span class="amt">3,225</span><span class="paid">اتدفع 3,225</span><span class="chip done">خلص</span></div>
+      <div class="wrow"><span class="nm">إسلام</span><span class="amt">1,400</span><span class="paid">اتدفع 0</span><span class="chip">باقي 1,400</span></div>
+      <div class="wrow"><span class="nm">عمرو جعفر</span><span class="amt">1,040</span><span class="paid">اتدفع 0</span><span class="chip">باقي 1,040</span></div>
+      <div class="wrow"><span class="nm">مصطفى</span><span class="amt">1,040</span><span class="paid">اتدفع 0</span><span class="chip">باقي 1,040</span></div>
+    </div>
+
+    <div class="btns"><div class="btn p">سجّل دفع</div><div class="btn">طباعة / PDF</div></div>
+
+    <div class="fold"><span class="v">للعرض فقط</span><span>حصيلة الأسبوع</span><i>›</i></div>
+    <div class="fold"><span class="v">ديسمبر 2026</span><span>الرواتب الشهرية</span><i>›</i></div>
+    <div class="note">مفيش أي كارت تاني في الشاشة — بس اللي فوق ده.</div>
+  </div>
+</div>
+</body>
+</html>

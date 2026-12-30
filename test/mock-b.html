@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>موكاب — كشف حساب العامل</title>
+<style>
+  :root{--green:#4b2178;--paper:#f7f5fa;--card:#fff;--line:#e3ddec;--ink:#1d1826;--soft:#6a6277}
+  *{box-sizing:border-box}
+  body{margin:0;background:#ddd6e6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink)}
+  .phone{width:400px;margin:20px auto;background:var(--paper);border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .tb{background:#d32f2f;color:#fff;font-weight:800;font-size:13px;text-align:center;padding:8px}
+  .hd{background:linear-gradient(135deg,#3a1660 0%,#4b2178 60%,#5a2b8a 100%);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+  .hd b{font-size:17px}
+  .hd small{display:block;font-size:10px;opacity:.8;font-weight:400}
+  .body{padding:12px 12px 18px}
+  .wk{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+  .wk .ar{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--green)}
+  .wk .mid{text-align:center;font-size:12px;color:var(--soft)}
+  .wk .mid b{display:block;font-size:15px;color:var(--ink)}
+  .sum{display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:10px}
+  .sum div{padding:9px 6px;text-align:center;border-left:1px solid var(--line)}
+  .sum div:last-child{border-left:0}
+  .sum span{display:block;font-size:10px;color:var(--soft);margin-bottom:3px}
+  .sum b{font-size:15px}
+  .sum .rem b{color:#a8791a}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:10px}
+  .ch{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:800}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{background:#faf7fd;color:var(--soft);font-size:10.5px;font-weight:700;padding:7px 8px;text-align:right;border-bottom:1px solid var(--line)}
+  td{padding:9px 8px;border-bottom:1px solid #f2edf8;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  td.day{font-weight:700;white-space:nowrap}
+  td.m small{display:block;color:var(--soft);font-size:10px}
+  td.amt{font-weight:800;white-space:nowrap}
+  .ed{border:1px solid var(--line);background:#fff;color:var(--green);border-radius:9px;padding:4px 9px;font-size:11px;font-weight:800;font-family:inherit}
+  .tot td{background:#f7f3fc;font-weight:800;border-top:2px solid var(--green)}
+  .tot td.amt{font-size:15px;color:var(--green)}
+  .fld{padding:10px 12px;display:flex;gap:6px}
+  .fld input{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:12px;text-align:center;background:#fff}
+  .fld .add{background:var(--green);color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:800;font-size:12px;font-family:inherit}
+  .item{display:flex;justify-content:space-between;padding:8px 12px;border-top:1px solid #f2edf8;font-size:12.5px}
+  .item b{color:var(--green)}
+  .pay{display:flex;gap:6px;padding:10px 12px}
+  .pay input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-family:inherit;font-size:14px;font-weight:700}
+  .pay .go{background:#f0b429;color:#3a2a00;border:0;border-radius:10px;padding:0 16px;font-weight:800;font-family:inherit}
+  .res{display:flex;justify-content:space-between;padding:10px 12px;background:#faf7fd;font-size:12.5px;border-top:1px solid var(--line)}
+  .res b{color:#a8791a}
+  .note{font-size:10px;color:var(--soft);text-align:center;margin-top:4px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="tb">نسخة للتجربة — مش النسخة الحقيقية</div>
+  <div class="hd"><div><b>أجور المصنع</b><small>مصنع الأميرة</small></div><div style="width:34px;height:34px;border-radius:50%;background:#6b3fa0"></div></div>
+  <div class="body">
+
+    <div class="wk"><div class="ar">‹</div><div class="mid">كشف حساب<b>شعبان علي</b></div><div class="ar">›</div></div>
+
+    <div class="sum">
+      <div><span>المستحق</span><b>2,475</b></div>
+      <div><span>اتدفع</span><b>2,000</b></div>
+      <div class="rem"><span>الباقي</span><b>475</b></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">أيام الأسبوع — كل يوم بسطره</div>
+      <table>
+        <tr><th>اليوم</th><th>الشغل</th><th>المبلغ</th><th></th></tr>
+        <tr>
+          <td class="day">السبت 26/12</td>
+          <td class="m">إنترلوك 70 م × 6.5<small>شير الطقم 455</small></td>
+          <td class="amt">455</td>
+          <td><button class="ed">تعديل</button></td>
+        </tr>
+        <tr>
+          <td class="day">الأحد 27/12</td>
+          <td class="m">إنترلوك 125 م × 6.5<small>شير الطقم 812</small></td>
+          <td class="amt">812</td>
+          <td><button class="ed">تعديل</button></td>
+        </tr>
+        <tr>
+          <td class="day">الاتنين 28/12</td>
+          <td class="m">إنترلوك 100 م × 6.5<small>مقشطة 40 م × 3</small></td>
+          <td class="amt">770</td>
+          <td><button class="ed">تعديل</button></td>
+        </tr>
+        <tr>
+          <td class="day">التلاتا 29/12</td>
+          <td class="m">إنترلوك 68 م × 6.5<small>شير الطقم 442</small></td>
+          <td class="amt">442</td>
+          <td><button class="ed">تعديل</button></td>
+        </tr>
+        <tr class="tot"><td>الإجمالي</td><td class="m">4 أيام</td><td class="amt">2,479</td><td></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="ch">بند إضافي من المصنع</div>
+      <div class="fld">
+        <input value="زيادة من المصنع" aria-label="اسم البند">
+        <input value="50" style="max-width:80px" aria-label="المبلغ">
+        <button class="add">إضافة</button>
+      </div>
+      <div class="item"><span>زيادة من المصنع</span><b>+ 50 ج</b></div>
+      <div class="item" style="background:#faf7fd;font-weight:800"><span>الإجمالي بعد البند</span><b>2,529 ج</b></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">دفعت له</div>
+      <div class="pay"><input value="2000"><button class="go">سجّل الدفع</button></div>
+      <div class="res"><span>الباقي عليه</span><b>529 ج</b></div>
+      <div class="res"><span>المرحّل للأسبوع الجاي</span><b>529 ج</b></div>
+    </div>
+
+    <div class="note">الرقم الكبير اللي فوق = مجموع الجدول بالظبط.<br>كل يوم ليه زرار «تعديل» يغيّر الأمتار وسعر المتر والمبلغ.</div>
+  </div>
+</div>
+</body>
+</html>
