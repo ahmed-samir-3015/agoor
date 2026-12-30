@@ -290,7 +290,8 @@
       var ui = JSON.parse(localStorage.getItem(UIKEY) || 'null');
       if (!ui) return;
       if (['day', 'settle', 'workers', 'settings'].indexOf(ui.tab) !== -1) S.tab = ui.tab;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(ui.date || ''))) S.date = ui.date;
+      /* التاريخ المحفوظ بيتستعاد بس لو في نفس الأسبوع الحالي — تاريخ قديم كان بيخلّي الشاشة تفتح على يوم قديم */
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(ui.date || '')) && C.weekStartOf(ui.date) === C.weekStartOf(C.todayStr())) S.date = ui.date;
       if (ui.setSub && ui.tab === 'settings') S.setSub = ui.setSub;
     } catch (e) { }
   })();
@@ -2377,7 +2378,7 @@
       '<p class="note">رصيد قائم على العامل — مفيش أقساط ومفيش خصم لوحده. وقت ما تحب تخصم، بتكتب المبلغ في كشف حسابه.</p>' +
       '<label class="fl">العامل<select id="loan-w">' + opts + '</select></label>' +
       '<label class="fl">المبلغ<input id="loan-amount" type="number" inputmode="decimal" placeholder="0"></label>' +
-      '<label class="fl">التاريخ<input id="loan-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">التاريخ<input id="loan-date" type="date" value="' + formDate() + '"></label>' +
       '<label class="fl">ملاحظة (اختياري)<input id="loan-note" placeholder="مثلاً: سلفة شخصية"></label>' +
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-loan">حفظ</button></div></div>';
@@ -2483,7 +2484,7 @@
       '<label class="fl">المبلغ اللي دفعته<input id="po-amount" type="number" inputmode="decimal" value="' + (remaining > 0 ? remaining : '') + '" placeholder="0"></label>' +
       '<div class="quick">' + (remaining > 0 ? '<button class="chip" data-act="po-quick" data-v="' + remaining + '">الباقي كله</button>' : '') +
       '<button class="chip" data-act="po-quick" data-v="' + Math.max(0, Math.round(Number(r.net || 0))) + '">الصافي</button></div>' +
-      '<label class="fl">تاريخ الدفع<input id="po-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">تاريخ الدفع<input id="po-date" type="date" value="' + formDate() + '"></label>' +
       '<p class="note">لو دفعت أكتر أو أقل، الفرق بيتحسب لوحده وبيترحّل للأسبوع الجاي.</p>' +
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-payout">حفظ</button></div></div>';
@@ -2542,7 +2543,7 @@
       '<p class="note">' + esc(C.monthLabel(month)) + ' · الباقي ' + money(inf.left) + '</p>' +
       '<label class="fl">المبلغ<input id="mp-amount" type="number" inputmode="decimal" value="' + (inf.left > 0 ? inf.left : '') + '" placeholder="1000"></label>' +
       '<div class="quick">' + [500, 1000, 1500, 2000].map(function (v) { return '<button class="chip" data-act="mpay-quick" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
-      '<label class="fl">تاريخ الدفعة<input id="mp-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">تاريخ الدفعة<input id="mp-date" type="date" value="' + formDate() + '"></label>' +
       '<div class="sheet-actions"><button class="btn" data-act="close">إلغاء</button>' +
       '<button class="btn primary" data-act="save-mpay">حفظ الدفعة</button></div></div>');
     setTimeout(function () { var el = document.getElementById('mp-amount'); if (el) el.focus(); }, 60);
@@ -3101,6 +3102,12 @@
   /* ---------- النوافذ ---------- */
   var modal = document.getElementById('modal');
   var modalCard = document.getElementById('modalCard');
+  /* تاريخ الفورم: يوم الشاشة لو في نفس أسبوع النهاردة، وإلا النهاردة (طلبه ٣٠ ديسمبر: مينزلش تاريخ قديم) */
+  function formDate() {
+    var today = C.todayStr();
+    return C.weekStartOf(S.date) === C.weekStartOf(today) ? S.date : today;
+  }
+
   function openModal(html) { modalCard.innerHTML = html; modal.classList.remove('hidden'); }
   function closeModal() {
     modal.classList.add('hidden'); modalCard.innerHTML = '';
@@ -3428,7 +3435,7 @@
   function openOneoffForm() {
     openModal('<div class="sheet"><h2>عامل يوم واحد</h2>' +
       '<label class="fl">الاسم<input id="o-name" placeholder="اسمه"></label>' +
-      '<label class="fl">اليوم<input id="o-date" type="date" value="' + S.date + '"></label>' +
+      '<label class="fl">اليوم<input id="o-date" type="date" value="' + formDate() + '"></label>' +
       '<label class="fl">المبلغ<input id="o-amount" type="number" inputmode="decimal" placeholder="300"></label>' +
       '<label class="fl">اشتغل مع طقم؟ (بيتخصم من إجمالي الطقم)<select id="o-crew"><option value="">— من غير طقم —</option>' +
       (DB.settings.crews || []).map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
