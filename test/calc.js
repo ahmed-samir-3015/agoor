@@ -1015,6 +1015,43 @@
       var r = rows[k];
       r.interCrews = r.interCrews.filter(function (x) { return x.charAt(0) !== '*'; });
       r.gross = R(r.tileAmt + r.interShare + r.interDaily + r.truckAmt + r.dailyAmt + r.extras + r.crewExtras);
+      /* ---------- تجاوز اليوم: تعديل يوم واحد لعامل واحد ----------
+         بيتكتب مع اليوم نفسه: سعر المتر + الأمتار، أو يومية، أو مبلغ نهائي.
+         المبلغ اللي بيتحسب = اللي اتكتب، وباقي الأسبوع زي ما هو. بيتشال بأي وقت. */
+      r.overDays = {};
+      var firstInter = null;
+      days.forEach(function (ds2) {
+        var dd2 = db.days && db.days[ds2];
+        var de2 = dd2 && dd2.entries && dd2.entries[r.id];
+        if (de2 && !firstInter) {
+          var all2 = [de2].concat(de2.more || []);
+          if (all2.some(function (x) { return x && x.place === 'interlock'; })) firstInter = ds2;
+        }
+      });
+      days.forEach(function (ds3) {
+        var dd3 = db.days && db.days[ds3];
+        var o = dd3 && dd3.payOver && dd3.payOver[r.id];
+        if (!o || !o.mode) return;
+        var base = 0;
+        lines.tile.forEach(function (l) { if (l.date === ds3 && l.workerId === r.id) base = R(base + Number(l.amount || 0)); });
+        lines.truck.forEach(function (l) { if (l.date === ds3 && l.workerId === r.id) base = R(base + Number(l.amount || 0)); });
+        lines.daily.forEach(function (l) { if (l.date === ds3 && l.workerId === r.id) base = R(base + Number(l.amount || 0)); });
+        var de3 = dd3.entries && dd3.entries[r.id];
+        var all3 = de3 ? [de3].concat(de3.more || []) : [];
+        all3.forEach(function (en3) {
+          if (!en3 || en3.place !== 'interlock') return;
+          if (en3.takhlee) base = R(base + (Number(en3.rate || 0) || Number(db.settings.takhleeRate || 300)));
+          else if (((byId[r.id] || {}).payType || '') === 'daily') base = R(base + (Number(en3.rate || 0) || Number((byId[r.id] || {}).rate || 0)));
+        });
+        /* شير الطقم بيتحسب مرة واحدة في الأسبوع — بيتحسب في أول يوم ليه في الطقم زي ما الكشف بيعرضه */
+        if (firstInter === ds3 && !(de3 && (de3.takhlee || ((byId[r.id] || {}).payType || '') === 'daily'))) base = R(base + Number(r.interShare || 0));
+        var amt = o.mode === 'metres' ? R(Number(o.metres || 0) * Number(o.rate || 0)) : R(Number(o.amount || 0));
+        var delta = R(amt - base);
+        r.gross = R(r.gross + delta);
+        r.overDays[ds3] = { mode: o.mode, amount: amt, base: base, delta: delta,
+                            metres: o.metres, rate: o.rate };
+      });
+      r.overAdj = R(Object.keys(r.overDays).reduce(function (s3, k3) { return R(s3 + r.overDays[k3].delta); }, 0));
       workerExtras = R(workerExtras + r.extras);
       r.carriedIn = R(carries[r.id] || 0);
       r.net = R(r.gross - r.advances - r.loanDeduct - r.carriedIn);

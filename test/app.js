@@ -2127,6 +2127,64 @@
   function stmtPaidOf(r) { return r.settled ? r.paid : 0; }
   function stmtRemainOf(r) { return C.R(r.net - stmtPaidOf(r)); }
 
+  /* بيقرا اللي مكتوب في شاشة تعديل اليوم من غير ما يعيد رسمها */
+  function readDayEdit() {
+    if (!S.dayEdit) return;
+    var mv = document.getElementById('de-metres'), rv = document.getElementById('de-rate'), av = document.getElementById('de-amount');
+    if (mv) S.dayEdit.metres = mv.value;
+    if (rv) S.dayEdit.rate = rv.value;
+    if (av) S.dayEdit.amount = av.value;
+  }
+
+  /* ---------- تعديل يوم واحد لأي عامل، أي قسم ----------
+     سعر المتر + الأمتار، أو يومية، أو مبلغ نهائي — اللي يختاره بيحكم اليوم ده بس */
+  function openDayEdit(wid, dt) {
+    var w = workerById(wid);
+    if (!w || !dt) return;
+    var ws = C.weekStartOf(dt);
+    var week = C.computeWeek(DB, ws);
+    var r = week.rows[wid];
+    var cur = (DB.days[dt] && DB.days[dt].payOver && DB.days[dt].payOver[wid]) || null;
+    var shown = (r && r.overDays && r.overDays[dt]) || null;
+    var baseAmt = shown ? shown.base : 0;
+    var st = S.dayEdit && S.dayEdit.wid === wid && S.dayEdit.dt === dt ? S.dayEdit : null;
+    var mode = st ? st.mode : (cur ? cur.mode : 'metres');
+    var metres = st ? st.metres : (cur && cur.metres !== undefined ? cur.metres : '');
+    var rate = st ? st.rate : (cur && cur.rate !== undefined ? cur.rate : (shown && shown.rate ? shown.rate : ''));
+    var amount = st ? st.amount : (cur && cur.amount !== undefined ? cur.amount : (baseAmt || ''));
+    S.dayEdit = { wid: wid, dt: dt, mode: mode, metres: metres, rate: rate, amount: amount };
+
+    function chip(v, label) {
+      return '<button class="chip' + (mode === v ? ' on' : '') + '" data-act="de-mode" data-v="' + v + '">' + label + '</button>';
+    }
+    var fields = '';
+    if (mode === 'metres') {
+      fields = '<div class="de2">' +
+        '<label class="fl">عدد الأمتار<input id="de-metres" type="number" inputmode="decimal" value="' + esc(String(metres)) + '" placeholder="0"></label>' +
+        '<label class="fl">سعر المتر<input id="de-rate" type="number" inputmode="decimal" value="' + esc(String(rate)) + '" placeholder="0"></label>' +
+        '</div>' +
+        '<p class="note">الحساب: الأمتار × سعر المتر = مبلغ اليوم.</p>';
+    } else if (mode === 'daily') {
+      fields = '<label class="fl">اليومية اللي هياخدها النهاردة<input id="de-amount" type="number" inputmode="decimal" value="' + esc(String(amount)) + '" placeholder="0"></label>' +
+        '<p class="note">يومية مقطوعة لليوم ده — بدل شغله العادي في اليوم ده.</p>';
+    } else {
+      fields = '<label class="fl">المبلغ النهائي اللي هياخده النهاردة<input id="de-amount" type="number" inputmode="decimal" value="' + esc(String(amount)) + '" placeholder="0"></label>' +
+        '<p class="note">اكتب المبلغ اللي في إيدك — هو اللي بيتحسب في اليوم ده.</p>';
+    }
+    var html = '<div class="sheet de-sheet"><h2>تعديل يوم ' + esc(w.name) + '</h2>' +
+      '<p class="note">' + C.dayName(dt) + ' ' + C.shortDate(dt) + ' · أسبوع ' + esc(C.weekLabel(ws)) + ' · التعديل بيحكم اليوم ده بس، وباقي الأسبوع زي ما هو.</p>' +
+      '<div class="chips">' + chip('metres', 'بأمتاره') + chip('daily', 'يومية') + chip('final', 'مبلغ نهائي') + '</div>' +
+      fields +
+      (baseAmt ? '<div class="debase">حساب اليوم من الشغل المسجّل: <b>' + money(baseAmt) + '</b></div>' : '') +
+      (shown ? '<div class="debase done">اليوم ده متعدّل بإيدك — هياخد <b>' + money(shown.amount) + '</b></div>' : '') +
+      '<div class="actions"><button class="btn primary wide" data-act="de-save">حفظ التعديل</button></div>' +
+      (shown ? '<div class="actions"><button class="btn wide" data-act="de-clear">امسح التعديل ورجّع الحساب العادي</button></div>' : '') +
+      '<div class="actions"><button class="btn wide" data-act="de-cancel">إلغاء</button></div>' +
+      '</div>';
+    openModal(html);
+    setTimeout(function () { var el = document.getElementById(mode === 'metres' ? 'de-metres' : 'de-amount'); if (el) el.focus(); }, 80);
+  }
+
   function openWorkerStatement(wid) {
     var w = workerById(wid);
     if (!w) return;
@@ -2208,7 +2266,16 @@
         }
       });
       var editBtn = '<button class="editbtn" data-act="stmt-edit" data-d="' + dt + '">تعديل</button>';
-      if (amt) rowsHtml += cell(dt, parts.join(' · '), amt, editBtn);
+      /* اليوم اللي اتعدّل بإيده: الرقم اللي كتبه هو اللي بيظهر */
+      var ov = (r.overDays || {})[dt];
+      if (ov) {
+        amt = ov.amount;
+        var what = ov.mode === 'metres'
+          ? ('تعديل يدوي · ' + fmt(ov.metres) + ' م × ' + fmt(ov.rate))
+          : (ov.mode === 'daily' ? 'تعديل يدوي · يومية' : 'تعديل يدوي · مبلغ نهائي');
+        parts = [what];
+      }
+      if (amt) rowsHtml += cell(dt, parts.join(' · ') + (ov ? ' · معدّل' : ''), amt, editBtn);
       /* مصاريف اليوم: سطر لوحده بالسالب عشان المجموع يفضل مطابق */
       var dayAdv = 0;
       (DB.advances || []).forEach(function (a) {
@@ -4556,21 +4623,57 @@
       case 'stmt-edit': {
         var widS = S.stmtWid, dtS = t.dataset.d;
         if (!widS || !dtS) break;
-        var backS = { wid: widS, date: S.date };
-        var wkS = C.computeWeek(DB, C.weekStartOf(S.date));
-        var tlS = wkS.lines.tile.filter(function (l) { return l.date === dtS && l.workerId === widS; });
-        var trS = wkS.lines.truck.filter(function (l) { return l.date === dtS && l.workerId === widS; });
-        var ddS = DB.days[dtS] || {};
-        var enS = ddS.entries && ddS.entries[widS];
-        var hasAdvS = (DB.advances || []).some(function (a) { return a.workerId === widS && a.date === dtS; });
-        S.stmtBack = backS;
-        S.date = dtS;
-        modal.classList.add('hidden'); modalCard.innerHTML = '';
-        render();
-        if (tlS.length) openTileSheet(tlS[0].recId || null, widS);
-        else if (trS.length && trS[0].tripId) openTripSheet(trS[0].tripId);
-        else if (enS) openEntry(widS);
-        else if (hasAdvS) openAdvanceForm();
+        S.dayEdit = null;
+        openDayEdit(widS, dtS);
+        break;
+      }
+      case 'de-mode': {
+        if (!S.dayEdit) break;
+        readDayEdit();
+        S.dayEdit.mode = t.dataset.v;
+        openDayEdit(S.dayEdit.wid, S.dayEdit.dt);
+        break;
+      }
+      case 'de-save': {
+        var de = S.dayEdit;
+        if (!de) break;
+        var mv = (document.getElementById('de-metres') || {}).value;
+        var rv = (document.getElementById('de-rate') || {}).value;
+        var av = (document.getElementById('de-amount') || {}).value;
+        var rec = { mode: de.mode };
+        if (de.mode === 'metres') {
+          var mm = Number(mv || 0), rr = Number(rv || 0);
+          if (!mm && !rr) { alert('اكتب الأمتار وسعر المتر'); return; }
+          rec.metres = mm; rec.rate = rr;
+        } else {
+          var am = Number(av || 0);
+          if (!am) { alert('اكتب المبلغ'); return; }
+          rec.amount = am;
+        }
+        DB.days[de.dt] = DB.days[de.dt] || {};
+        DB.days[de.dt].payOver = DB.days[de.dt].payOver || {};
+        DB.days[de.dt].payOver[de.wid] = rec;
+        save();
+        S.dayEdit = null;
+        openWorkerStatement(de.wid);
+        break;
+      }
+      case 'de-clear': {
+        var dc = S.dayEdit;
+        if (!dc) break;
+        if (DB.days[dc.dt] && DB.days[dc.dt].payOver) {
+          delete DB.days[dc.dt].payOver[dc.wid];
+          if (!Object.keys(DB.days[dc.dt].payOver).length) delete DB.days[dc.dt].payOver;
+        }
+        save();
+        S.dayEdit = null;
+        openWorkerStatement(dc.wid);
+        break;
+      }
+      case 'de-cancel': {
+        var dw = S.dayEdit && S.dayEdit.wid;
+        S.dayEdit = null;
+        if (dw) openWorkerStatement(dw); else closeModal();
         break;
       }
       case 'stmt-x-add': {
