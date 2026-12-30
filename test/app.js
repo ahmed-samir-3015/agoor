@@ -1801,8 +1801,9 @@
     /* سطر واحد بس جوه «تفاصيل الأسبوع»: سلف العمال. كشف الأطقم شاله خلاص (طلبه ٣٠ ديسمبر) */
     var quickCard = '';
     if (led.rows.length) {
-      quickCard = '<section class="card menuband">' +
-        '<button class="mrow" data-act="loans"><span class="nm">سلف</span>' +
+      quickCard = '<section class="card menuband"><header class="cardhead"><h2>سلف</h2>' +
+        '<span class="hint">' + money(led.remaining) + '</span></header>' +
+        '<button class="mrow" data-act="loans"><span class="nm">سلف العمال</span>' +
         '<span class="mg">' + fmt(led.workers) + ' عامل</span>' +
         '<span class="ml">متبقي ' + money(led.remaining) + '</span></button></section>';
     }
