@@ -1909,8 +1909,8 @@
       monRows.forEach(function (m) {
         html += '<button class="mrow" data-act="msheet" data-id="' + m.id + '">' +
           '<span class="nm">' + esc(m.name) + '</span>' +
-          '<span class="mg">مدفوع ' + fmt(m.paid) + ' من ' + fmt(m.amount) + '</span>' +
-          '<span class="ml">' + (m.left > 0 ? 'الباقي ' + fmt(m.left) + ' ج' : 'خلص الشهر ✓') + '</span></button>';
+          '<span class="mg">مدفوع ' + fmt(m.paid) + ' من ' + fmt(m.amount) + (m.carriedIn ? ' · مرحّل ' + fmt(m.carriedIn) : '') + '</span>' +
+          '<span class="ml">' + (m.left > 0.5 ? 'الباقي ' + fmt(m.left) + ' ج' : (m.left < -0.5 ? 'خد زيادة ' + fmt(-m.left) + ' ج' : 'خلص الشهر ✓')) + '</span></button>';
       });
       html += '<p class="note">الغفير ومدير العمال: راتب شهري ودفعات — بره حساب الأسبوع خالص.</p></section>';
     }
@@ -2572,7 +2572,12 @@
     var pays = (DB.payments || []).filter(function (p) { return p.workerId === wid && p.month === month; })
       .slice().sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; });
     var paid = pays.reduce(function (sum, p) { return C.R(sum + Number(p.amount || 0)); }, 0);
-    return { w: w, amount: amount, pays: pays, paid: paid, left: C.R(amount - paid) };
+    var carriedIn = C.salaryCarryIn(DB, w, month);
+    var loanMonth = C.loanDeductInMonth(DB, wid, month);
+    var loanBal = C.loanBook(DB, wid);
+    return { w: w, amount: amount, pays: pays, paid: paid, carriedIn: carriedIn,
+             loanMonth: loanMonth, loanBal: loanBal,
+             left: C.R(amount + carriedIn - paid - loanMonth) };
   }
   function openMonthlySheet(wid) {
     var month = S.month || C.monthOf(S.date);
@@ -2591,11 +2596,23 @@
       '<div class="weektitle"><b>' + esc(C.monthLabel(month)) + '</b></div>' +
       '<button class="navbtn" data-act="mmonth" data-d="1">›</button></div>' +
       '<div class="monbox">' +
-      '<div class="gline"><span>الراتب</span><b>' + money(inf.amount) + '</b></div>' +
+      '<div class="gline"><span>راتب الشهر</span><b>' + money(inf.amount) + '</b></div>' +
+      (inf.carriedIn > 0
+        ? '<div class="gline"><span>مرحّل له من شهور فاتت</span><b>+ ' + money(inf.carriedIn) + '</b></div>'
+        : (inf.carriedIn < 0 ? '<div class="gline"><span>مرحّل عليه (خد أكتر من راتبه)</span><b>− ' + money(-inf.carriedIn) + '</b></div>' : '')) +
+      '<div class="gline"><span>المستحق للشهر</span><b>' + money(C.R(inf.amount + inf.carriedIn)) + '</b></div>' +
       '<div class="gline"><span>المدفوع' + (inf.pays.length ? ' (' + inf.pays.length + ' دفعة)' : '') + '</span><b>' + money(inf.paid) + '</b></div>' +
-      '<div class="gline total"><span>الباقي من الشهر</span><b>' + money(inf.left) + '</b></div></div>' +
+      (inf.loanMonth ? '<div class="gline"><span>خصم سلفة الشهر</span><b>− ' + money(inf.loanMonth) + '</b></div>' : '') +
+      '<div class="gline total"><span>الباقي' + (inf.left >= 0 ? ' له' : ' عليه') + '</span><b>' + money(Math.abs(inf.left)) + '</b></div></div>' +
       '<div class="stblock">' + paysHtml + '</div>' +
       '<button class="btn primary wide" data-act="mpay">＋ سجّل دفعة</button>' +
+      /* سلفة الشهري: رصيد قائم لوحده — مش مدموج مع باقي الشهر */
+      '<div class="card loanbox" style="margin-top:10px"><div class="loanrow"><b>سلفة</b><b>الرصيد ' + money(inf.loanBal.remaining) + '</b></div>' +
+      '<div class="loansub">أصلها ' + money(inf.loanBal.total) + ' · اتخصم منها ' + money(inf.loanBal.deducted) + '</div>' +
+      '<div class="loanin"><input id="mlo-amount" type="number" inputmode="decimal" placeholder="خصم من السلفة الشهر ده">' +
+      '<button class="btn ghost" data-act="mloan-deduct">اخصم</button></div>' +
+      '<div class="loanactions"><button class="btn small" data-act="loan-new" data-id="' + wid + '">＋ سلفة جديدة</button>' +
+      '<button class="btn small" data-act="loans">سجل السلف</button></div></div>' +
       '<button class="btn wide" data-act="edit" data-id="' + wid + '">تعديل الراتب</button>' +
       '<div class="sheet-actions"><button class="btn" data-act="close">قفل</button></div></div>';
     openModal(html);
@@ -4674,6 +4691,20 @@
         var dw = S.dayEdit && S.dayEdit.wid;
         S.dayEdit = null;
         if (dw) openWorkerStatement(dw); else closeModal();
+        break;
+      }
+      /* خصم سلفة من راتب شهري: بيتسجل على الشهر وينزل من رصيد السلفة مرة واحدة */
+      case 'mloan-deduct': {
+        var mw = S.monthWid, mm2 = S.month || C.monthOf(S.date);
+        if (!mw) break;
+        var val2 = Number((document.getElementById('mlo-amount') || {}).value || 0);
+        if (!val2) { alert('اكتب المبلغ'); return; }
+        var bal2 = C.loanBook(DB, mw).remaining;
+        if (val2 > bal2 + 0.001) { alert('الخصم أكبر من رصيد السلفة — الرصيد ' + money(bal2)); return; }
+        DB.loanDeductions = DB.loanDeductions || [];
+        DB.loanDeductions.push({ id: uid('ld'), workerId: mw, month: mm2, date: C.todayStr(), amount: val2 });
+        save();
+        openMonthlySheet(mw);
         break;
       }
       case 'stmt-x-add': {

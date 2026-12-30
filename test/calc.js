@@ -299,6 +299,12 @@
     var list = [];
     (db.advances || []).forEach(function (a) { list.push(weekOfAdvance(a)); });
     (db.payouts || []).forEach(function (p) { list.push(p.week || weekStartOf(p.date)); });
+    Object.keys(db.days || {}).forEach(function (dt) {
+      var d = db.days[dt];
+      if (!d) return;
+      if ((d.tileWork || []).length || Object.keys(d.entries || {}).length ||
+          Object.keys(d.crewMetres || {}).length || (d.trips || []).length) list.push(weekStartOf(dt));
+    });
     list.sort();
     return list[0] || null;
   }
@@ -323,7 +329,8 @@
              ولو الدفعة «اتسوّى النهاردة» مفيش ترحيل خالص. */
           out[ww.id] = pay.closes ? 0 : R(pay.total - due);
         } else {
-          out[ww.id] = due < 0 ? R(-due) : 0;
+          /* مفيش دفعة: الباقي (له أو عليه) يترحّل كله للأسبوع اللي بعده — بيدفع الخميس */
+          out[ww.id] = R(-due);
         }
       });
       w = addDays(w, 7); guard++;
@@ -425,6 +432,43 @@
        والشهور اللي فاتت ما بتتغيّرش */
     return rateAt(db, 'salary.' + w.id, String(month) + '-31', Number(w.salary || 0));
   }
+  function nextMonth(m) {
+    var p = String(m || '').split('-');
+    var y = Number(p[0] || 0), mo = Number(p[1] || 1);
+    mo++; if (mo > 12) { mo = 1; y++; }
+    return y + '-' + (mo < 10 ? '0' : '') + mo;
+  }
+
+  /* المرحّل من الشهور اللي فاتت: الباقي له يترحّل له، والزيادة اللي خدها تتخصم من الشهر اللي بعده.
+     بيبدأ من شهر بداية العامل (rateFrom) — مفيش ديون على شهور قبل ما يشتغل. */
+  function salaryCarryIn(db, w, month) {
+    if (!w || !isMonthly(w)) return 0;
+    var start = String(w.rateFrom || w.since || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(start)) {
+      var firstPay = (db.payments || []).filter(function (p) { return p.workerId === w.id; })
+        .map(function (p) { return p.month; }).sort()[0];
+      start = firstPay || month;
+    }
+    if (start >= month) return 0;
+    var carry = 0, m = start, guard = 0;
+    while (m < month && guard < 600) {
+      var amt = R(salaryAt(db, w, m));
+      var paid = (db.payments || []).filter(function (p) { return p.workerId === w.id && p.month === m; })
+        .reduce(function (s2, p) { return R(s2 + Number(p.amount || 0)); }, 0);
+      carry = R(carry + amt - paid - loanDeductInMonth(db, w.id, m));
+      m = nextMonth(m); guard++;
+    }
+    return carry;
+  }
+
+  /* خصم السلفة في شهر معيّن (للرواتب الشهرية) */
+  function loanDeductInMonth(db, workerId, month) {
+    var list = (db.loanDeductions || []).filter(function (d) {
+      return d.workerId === workerId && (d.month ? d.month === month : String(d.date || '').slice(0, 7) === month);
+    });
+    return R(list.reduce(function (s2, d) { return R(s2 + Number(d.amount || 0)); }, 0));
+  }
+
   function salarySummary(db, month) {
     var out = [];
     (db.workers || []).forEach(function (w) {
@@ -434,7 +478,11 @@
       if (w.active === false && !pays.length) return;
       var amount = R(salaryAt(db, w, month));
       var paid = pays.reduce(function (sum, p) { return R(sum + Number(p.amount || 0)); }, 0);
-      out.push({ id: w.id, name: w.name, amount: amount, paid: paid, left: R(amount - paid), payments: pays });
+      var carriedIn = salaryCarryIn(db, w, month);
+      var loanMonth = loanDeductInMonth(db, w.id, month);
+      out.push({ id: w.id, name: w.name, amount: amount, carriedIn: carriedIn, paid: paid,
+                 loanMonth: loanMonth, loanBalance: loanBook(db, w.id).remaining,
+                 left: R(amount + carriedIn - paid - loanMonth), payments: pays });
     });
     return out;
   }
@@ -1154,6 +1202,7 @@
     weekOfLoanDeduct: weekOfLoanDeduct, loanBook: loanBook, loanDeductInWeek: loanDeductInWeek, loanLedger: loanLedger,
     weekSummary: weekSummary, weekDays: weekDays, workWeekOf: workWeekOf, dayHasData: dayHasData, servesOf: servesOf,
     isMonthly: isMonthly, monthOf: monthOf, monthLabel: monthLabel, salaryAt: salaryAt, salarySummary: salarySummary,
+    salaryCarryIn: salaryCarryIn, nextMonth: nextMonth, loanDeductInMonth: loanDeductInMonth,
     DAY_NAMES: DAY_NAMES, MONTHS: MONTHS
   };
   g.Calc = api;
